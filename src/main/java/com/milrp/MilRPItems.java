@@ -313,6 +313,7 @@ public class MilRPItems extends JavaPlugin implements Listener {
     }
 
     private final Map<String, Long> useCooldowns = new HashMap<>();
+    private final Set<UUID> pending = new HashSet<>();
 
     // Функции предмета берутся из раздела items.<id>.use по внутреннему ID, название не важно
     @EventHandler
@@ -329,8 +330,51 @@ public class MilRPItems extends JavaPlugin implements Listener {
 
         String key = p.getUniqueId() + ":" + id;
         long now = System.currentTimeMillis();
-        if (now < useCooldowns.getOrDefault(key, 0L)) return;
-        useCooldowns.put(key, now + (long) (use.getDouble("cooldown", 1) * 1000));
+        long left = useCooldowns.getOrDefault(key, 0L) - now;
+        if (left > 0) {
+            p.sendActionBar(color("&cПерезарядка: " + (left + 999) / 1000 + " с"));
+            return;
+        }
+        if (pending.contains(p.getUniqueId())) return;
+
+        int delay = use.getInt("delay", 0);
+        if (delay <= 0) {
+            activate(p, item, id, use);
+            return;
+        }
+        pending.add(p.getUniqueId());
+        int slot = p.getInventory().getHeldItemSlot();
+        int[] seconds = {delay};
+        getServer().getScheduler().runTaskTimer(this, task -> {
+            ItemStack held = p.getInventory().getItemInMainHand();
+            if (!p.isOnline() || p.isDead() || p.getInventory().getHeldItemSlot() != slot
+                    || !id.equals(data(held, idKey))) {
+                p.sendActionBar(color("&cДействие прервано"));
+            } else if (seconds[0] > 0) {
+                p.sendActionBar(color("&eПрименение: " + seconds[0]-- + " с"));
+                return;
+            } else {
+                activate(p, held, id, use);
+                p.sendActionBar(color("&aГотово"));
+            }
+            pending.remove(p.getUniqueId());
+            task.cancel();
+        }, 0L, 20L);
+    }
+
+    private void activate(Player p, ItemStack item, String id, ConfigurationSection use) {
+        double cooldown = use.getDouble("cooldown", 1);
+        useCooldowns.put(p.getUniqueId() + ":" + id, System.currentTimeMillis() + (long) (cooldown * 1000));
+        if (cooldown > 0) {
+            // своя группа перезарядки, чтобы не затрагивать другие предметы из того же материала
+            ItemMeta meta = item.getItemMeta();
+            var component = meta.getUseCooldown();
+            component.setCooldownGroup(new NamespacedKey(this, id));
+            component.setCooldownSeconds((float) cooldown);
+            meta.setUseCooldown(component);
+            item.setItemMeta(meta);
+            p.setCooldown(item, (int) (cooldown * 20));
+        }
 
         // Формат эффекта: название:секунды:уровень
         for (String line : use.getStringList("effects")) {
