@@ -1,0 +1,283 @@
+package com.milrp;
+
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
+import org.bukkit.*;
+import org.bukkit.command.*;
+import org.bukkit.configuration.ConfigurationSection;
+import org.bukkit.entity.*;
+import org.bukkit.event.*;
+import org.bukkit.event.block.BlockPlaceEvent;
+import org.bukkit.event.inventory.*;
+import org.bukkit.event.player.*;
+import org.bukkit.inventory.*;
+import org.bukkit.inventory.meta.*;
+import org.bukkit.persistence.PersistentDataType;
+import org.bukkit.plugin.java.JavaPlugin;
+import org.jetbrains.annotations.NotNull;
+
+import java.util.*;
+
+public class MilRPItems extends JavaPlugin implements Listener {
+
+    private NamespacedKey idKey, typeKey, blockIdKey, craftKey;
+
+    private static final class Menu implements InventoryHolder {
+        private final String blockId;
+        private Inventory inventory;
+        private Menu(String blockId) { this.blockId = blockId; }
+        @Override
+        public @NotNull Inventory getInventory() { return inventory; }
+    }
+
+    @Override
+    public void onEnable() {
+        saveDefaultConfig();
+        idKey = new NamespacedKey(this, "item_id");
+        typeKey = new NamespacedKey(this, "item_type");
+        blockIdKey = new NamespacedKey(this, "block_id");
+        craftKey = new NamespacedKey(this, "craft_key");
+        getServer().getPluginManager().registerEvents(this, this);
+        Objects.requireNonNull(getCommand("milrp")).setExecutor(this);
+    }
+
+    private Component color(String s) {
+        return LegacyComponentSerializer.legacyAmpersand().deserialize(s == null ? "" : s);
+    }
+
+    private String data(ItemStack item, NamespacedKey key) {
+        if (item == null || !item.hasItemMeta()) return null;
+        return item.getItemMeta().getPersistentDataContainer().get(key, PersistentDataType.STRING);
+    }
+
+    public ItemStack buildItem(String id, int amount) {
+        String type;
+        Material material;
+        ConfigurationSection sec;
+        if ((sec = getConfig().getConfigurationSection("items." + id)) != null) {
+            type = sec.getString("type", "ITEM");
+            material = Material.matchMaterial(sec.getString("material", "PAPER"));
+        } else if ((sec = getConfig().getConfigurationSection("blocks." + id)) != null) {
+            type = "BLOCK";
+            material = Material.BARRIER;
+        } else {
+            return null;
+        }
+        if (material == null) return null;
+
+        ItemStack item = new ItemStack(material, amount);
+        ItemMeta meta = item.getItemMeta();
+        meta.displayName(color(sec.getString("name", id)));
+        String model = sec.getString("model");
+        if (model != null) meta.setItemModel(NamespacedKey.fromString(model));
+        meta.getPersistentDataContainer().set(idKey, PersistentDataType.STRING, id);
+        meta.getPersistentDataContainer().set(typeKey, PersistentDataType.STRING, type);
+        item.setItemMeta(meta);
+        return item;
+    }
+
+    /** API для других плагинов: ID кастомного предмета или null. */
+    public String getItemId(ItemStack item) {
+        return data(item, idKey);
+    }
+
+    private void give(Player p, ItemStack item) {
+        if (item == null) return;
+        p.getInventory().addItem(item).values()
+                .forEach(rest -> p.getWorld().dropItemNaturally(p.getLocation(), rest));
+    }
+
+    @Override
+    public boolean onCommand(@NotNull CommandSender sender, @NotNull Command cmd, @NotNull String label, String[] args) {
+        if (!(sender instanceof Player p)) {
+            sender.sendMessage("Команда только для игроков.");
+            return true;
+        }
+        if (args.length == 1 && args[0].equalsIgnoreCase("reload")) {
+            reloadConfig();
+            p.sendMessage(color("&aКонфиг перезагружен."));
+            return true;
+        }
+        if (args.length >= 2 && args[0].equalsIgnoreCase("give")) {
+            int amount = 1;
+            if (args.length >= 3) {
+                try {
+                    amount = Math.max(1, Math.min(640, Integer.parseInt(args[2])));
+                } catch (NumberFormatException ex) {
+                    p.sendMessage(color("&cКоличество должно быть числом."));
+                    return true;
+                }
+            }
+            ItemStack item = buildItem(args[1], 1);
+            if (item == null) {
+                p.sendMessage(color("&cПредмет не найден в config.yml"));
+                return true;
+            }
+            while (amount > 0) {
+                int part = Math.min(amount, item.getMaxStackSize());
+                give(p, buildItem(args[1], part));
+                amount -= part;
+            }
+            p.sendMessage(color("&aВыдано: " + args[1]));
+            return true;
+        }
+        if (args.length == 1 && args[0].equalsIgnoreCase("removeblock")) {
+            p.getNearbyEntities(3, 3, 3).stream()
+                    .filter(e -> e.getPersistentDataContainer().has(blockIdKey, PersistentDataType.STRING))
+                    .forEach(Entity::remove);
+            p.sendMessage(color("&cБлоки рядом удалены."));
+            return true;
+        }
+        p.sendMessage(color("&e/milrp give <id> [кол-во] | /milrp removeblock | /milrp reload"));
+        return true;
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    public void onPlace(BlockPlaceEvent e) {
+        ItemStack hand = e.getItemInHand();
+        String id = data(hand, idKey);
+        if (!"BLOCK".equals(data(hand, typeKey)) || id == null) return;
+
+        e.setCancelled(true);
+        Player p = e.getPlayer();
+        EquipmentSlot slot = e.getHand();
+        Location loc = e.getBlockPlaced().getLocation().add(0.5, 0, 0.5);
+        loc.setYaw(Math.round(p.getLocation().getYaw() / 90f) * 90f);
+
+        // Отмена события возвращает предмет, поэтому списываем его на следующем тике
+        getServer().getScheduler().runTask(this, () -> {
+            ItemStack current = p.getInventory().getItem(slot);
+            if (!id.equals(data(current, idKey))) return;
+            if (p.getGameMode() != GameMode.CREATIVE) current.setAmount(current.getAmount() - 1);
+
+            loc.getWorld().spawn(loc.clone().add(0, 0.5, 0), ItemDisplay.class, d -> {
+                d.setItemStack(buildItem(id, 1));
+                d.getPersistentDataContainer().set(blockIdKey, PersistentDataType.STRING, id);
+            });
+            loc.getWorld().spawn(loc, Interaction.class, i -> {
+                i.setInteractionWidth(1.0f);
+                i.setInteractionHeight(1.0f);
+                i.getPersistentDataContainer().set(blockIdKey, PersistentDataType.STRING, id);
+            });
+        });
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    public void onEntityInteract(PlayerInteractEntityEvent e) {
+        if (e.getHand() != EquipmentSlot.HAND) return;
+        Player p = e.getPlayer();
+        String blockId = e.getRightClicked().getPersistentDataContainer().get(blockIdKey, PersistentDataType.STRING);
+        if (blockId != null) {
+            e.setCancelled(true);
+            openMenu(p, blockId);
+            return;
+        }
+    }
+
+    private void openMenu(Player p, String blockId) {
+        ConfigurationSection sec = getConfig().getConfigurationSection("blocks." + blockId);
+        if (sec == null) return;
+        Menu menu = new Menu(blockId);
+        Inventory inv = Bukkit.createInventory(menu, 9, color(sec.getString("name")));
+        menu.inventory = inv;
+
+        if ("MENU".equals(sec.getString("action", "MENU"))) {
+            List<String> list = sec.getStringList("menu_items");
+            for (int i = 0; i < Math.min(list.size(), 9); i++) {
+                inv.setItem(i, buildItem(list.get(i), 1));
+            }
+        } else {
+            ConfigurationSection crafts = sec.getConfigurationSection("crafts");
+            if (crafts != null) {
+                int slot = 0;
+                for (String key : crafts.getKeys(false)) {
+                    ConfigurationSection c = crafts.getConfigurationSection(key);
+                    if (c == null || slot >= 9) continue;
+                    ItemStack icon = buildItem(c.getString("result"), c.getInt("result_amount", 1));
+                    if (icon == null) continue;
+                    ItemMeta m = icon.getItemMeta();
+                    m.lore(List.of(color("&7Требуется: &f" + c.getString("cost_item") + " x" + c.getInt("cost_amount", 1))));
+                    m.getPersistentDataContainer().set(craftKey, PersistentDataType.STRING, key);
+                    icon.setItemMeta(m);
+                    inv.setItem(slot++, icon);
+                }
+            }
+        }
+        p.openInventory(inv);
+    }
+
+    @EventHandler
+    public void onGuiClick(InventoryClickEvent e) {
+        if (!(e.getView().getTopInventory().getHolder() instanceof Menu menu)) return;
+        e.setCancelled(true); // в нашем меню нельзя ничего перекладывать
+        if (e.getClickedInventory() != e.getView().getTopInventory()) return;
+        if (!(e.getWhoClicked() instanceof Player p)) return;
+        ItemStack clicked = e.getCurrentItem();
+        String itemId = data(clicked, idKey);
+        if (itemId == null) return;
+
+        String craft = data(clicked, craftKey);
+        if (craft == null) {
+            give(p, buildItem(itemId, 1));
+            getServer().getScheduler().runTask(this, () -> p.closeInventory());
+            return;
+        }
+        ConfigurationSection c = getConfig().getConfigurationSection("blocks." + menu.blockId + ".crafts." + craft);
+        if (c == null) return;
+        ItemStack result = buildItem(c.getString("result"), c.getInt("result_amount", 1));
+        if (result == null) return;
+        if (consume(p, c.getString("cost_item"), c.getInt("cost_amount", 1))) {
+            give(p, result);
+            p.playSound(p.getLocation(), Sound.BLOCK_ANVIL_USE, 1f, 1.2f);
+        } else {
+            p.sendMessage(color("&cНедостаточно ресурсов!"));
+        }
+    }
+
+    @EventHandler
+    public void onGuiDrag(InventoryDragEvent e) {
+        if (e.getView().getTopInventory().getHolder() instanceof Menu) e.setCancelled(true);
+    }
+
+    // Кастомные предметы нельзя тратить в обычном крафте
+    @EventHandler
+    public void onVanillaCraft(PrepareItemCraftEvent e) {
+        for (ItemStack item : e.getInventory().getMatrix()) {
+            if (data(item, idKey) != null) {
+                e.getInventory().setResult(null);
+                return;
+            }
+        }
+    }
+
+    private boolean consume(Player p, String id, int amount) {
+        if (id == null) return false;
+        ItemStack[] contents = p.getInventory().getStorageContents();
+        int found = 0;
+        for (ItemStack item : contents) {
+            if (id.equals(data(item, idKey))) found += item.getAmount();
+        }
+        if (found < amount) return false;
+        for (ItemStack item : contents) {
+            if (amount <= 0) break;
+            if (!id.equals(data(item, idKey))) continue;
+            int take = Math.min(amount, item.getAmount());
+            item.setAmount(item.getAmount() - take);
+            amount -= take;
+        }
+        return true;
+    }
+
+    @EventHandler
+    public void onBookEdit(PlayerEditBookEvent e) {
+        BookMeta old = e.getPreviousBookMeta();
+        String id = old.getPersistentDataContainer().get(idKey, PersistentDataType.STRING);
+        if (id == null) return;
+        BookMeta updated = e.getNewBookMeta();
+        updated.displayName(old.displayName());
+        updated.setItemModel(old.getItemModel());
+        updated.getPersistentDataContainer().set(idKey, PersistentDataType.STRING, id);
+        updated.getPersistentDataContainer().set(typeKey, PersistentDataType.STRING, "BOOK");
+        e.setNewBookMeta(updated);
+    }
+}
