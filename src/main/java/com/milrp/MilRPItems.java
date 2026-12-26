@@ -127,9 +127,10 @@ public class MilRPItems extends JavaPlugin implements Listener {
             return true;
         }
         if (args.length == 1 && args[0].equalsIgnoreCase("removeblock")) {
-            p.getNearbyEntities(3, 3, 3).stream()
-                    .filter(e -> e.getPersistentDataContainer().has(blockIdKey, PersistentDataType.STRING))
-                    .forEach(Entity::remove);
+            for (Entity en : p.getNearbyEntities(3, 3, 3)) {
+                String id = en.getPersistentDataContainer().get(blockIdKey, PersistentDataType.STRING);
+                if (id != null && en instanceof Interaction base) breakFurniture(p, base, id);
+            }
             p.sendMessage(color("&cБлоки рядом удалены."));
             return true;
         }
@@ -146,6 +147,10 @@ public class MilRPItems extends JavaPlugin implements Listener {
         e.setCancelled(true);
         Player p = e.getPlayer();
         EquipmentSlot slot = e.getHand();
+        if (!e.getBlockPlaced().getWorld().getNearbyEntities(e.getBlockPlaced().getBoundingBox().expand(-0.1),
+                en -> en.getPersistentDataContainer().has(blockIdKey, PersistentDataType.STRING)).isEmpty()
+                || !e.getBlockPlaced().getWorld().getNearbyEntities(e.getBlockPlaced().getLocation().add(0.5, 0.5, 0.5), 0.4, 0.4, 0.4,
+                en -> en.getPersistentDataContainer().has(blockIdKey, PersistentDataType.STRING)).isEmpty()) return;
         Location loc = e.getBlockPlaced().getLocation().add(0.5, 0, 0.5);
         loc.setYaw(Math.round(p.getLocation().getYaw() / 90f) * 90f);
 
@@ -153,10 +158,12 @@ public class MilRPItems extends JavaPlugin implements Listener {
         getServer().getScheduler().runTask(this, () -> {
             ItemStack current = p.getInventory().getItem(slot);
             if (!id.equals(data(current, idKey))) return;
+            byte[] original = current.asOne().serializeAsBytes();
             if (p.getGameMode() != GameMode.CREATIVE) current.setAmount(current.getAmount() - 1);
 
             loc.getWorld().spawn(loc.clone().add(0, 0.5, 0), ItemDisplay.class, d -> {
                 d.setItemStack(buildItem(id, 1));
+                d.getPersistentDataContainer().set(key("item"), PersistentDataType.BYTE_ARRAY, original);
                 d.getPersistentDataContainer().set(blockIdKey, PersistentDataType.STRING, id);
             });
             loc.getWorld().spawn(loc, Interaction.class, i -> {
@@ -174,7 +181,7 @@ public class MilRPItems extends JavaPlugin implements Listener {
         String blockId = e.getRightClicked().getPersistentDataContainer().get(blockIdKey, PersistentDataType.STRING);
         if (blockId != null) {
             e.setCancelled(true);
-            openMenu(p, blockId);
+            openMenu(p, e.getRightClicked(), blockId);
             return;
         }
     }
@@ -207,9 +214,160 @@ public class MilRPItems extends JavaPlugin implements Listener {
         return item;
     }
 
-    private void openMenu(Player p, String blockId) {
+    private static final class Storage implements InventoryHolder {
+        private ItemDisplay display;
+        private Inventory inventory;
+        @Override
+        public @NotNull Inventory getInventory() { return inventory; }
+    }
+
+    // одно общее окно на блок, чтобы два игрока не могли дублировать вещи
+    private final Map<UUID, Storage> open = new HashMap<>();
+    private final Map<String, Integer> hits = new HashMap<>();
+
+    @Override
+    public void onDisable() {
+        for (Storage st : new ArrayList<>(open.values())) {
+            save(st);
+            new ArrayList<>(st.inventory.getViewers()).forEach(HumanEntity::closeInventory);
+        }
+        open.clear();
+    }
+
+    private NamespacedKey key(String name) {
+        return new NamespacedKey(this, name);
+    }
+
+    private ItemDisplay displayOf(Entity base, String id) {
+        for (Entity en : base.getNearbyEntities(0.3, 1, 0.3)) {
+            if (en instanceof ItemDisplay d && id.equals(d.getPersistentDataContainer()
+                    .get(blockIdKey, PersistentDataType.STRING))) return d;
+        }
+        return null;
+    }
+
+    private void openStorage(Player p, Entity base, String id, ConfigurationSection sec) {
+        ItemDisplay display = displayOf(base, id);
+        if (display == null) return;
+        Storage st = open.get(display.getUniqueId());
+        if (st == null) {
+            st = new Storage();
+            st.display = display;
+            int rows = Math.max(1, Math.min(6, sec.getInt("rows", 3)));
+            Component title = color(sec.getString("name"));
+            String glyph = sec.getString("gui_glyph", "");
+            if (!glyph.isEmpty()) {
+                // \uF801 = сдвиг -8, \uF802 = сдвиг -169 (см. font/gui.json)
+                title = Component.text()
+                        .append(Component.text("\uF801" + glyph + "\uF802")
+                                .font(net.kyori.adventure.key.Key.key("milrp", "gui"))
+                                .color(net.kyori.adventure.text.format.NamedTextColor.WHITE))
+                        .append(title).build();
+            }
+            st.inventory = Bukkit.createInventory(st, rows * 9, title);
+            byte[] saved = display.getPersistentDataContainer().get(key("contents"), PersistentDataType.BYTE_ARRAY);
+            if (saved != null) {
+                ItemStack[] items = ItemStack.deserializeItemsFromBytes(saved);
+                for (int i = 0; i < items.length; i++) {
+                    if (items[i] == null || items[i].isEmpty()) continue;
+                    if (i < st.inventory.getSize()) st.inventory.setItem(i, items[i]);
+                    else display.getWorld().dropItemNaturally(display.getLocation(), items[i]);
+                }
+            }
+            open.put(display.getUniqueId(), st);
+        }
+        p.openInventory(st.inventory);
+    }
+
+    private void save(Storage st) {
+        st.display.getPersistentDataContainer().set(key("contents"), PersistentDataType.BYTE_ARRAY,
+                ItemStack.serializeItemsAsBytes(st.inventory.getContents()));
+    }
+
+    private void saveLater(Inventory inv) {
+        if (!(inv.getHolder() instanceof Storage st)) return;
+        getServer().getScheduler().runTask(this, () -> {
+            if (open.get(st.display.getUniqueId()) == st) save(st);
+        });
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onStorageClick(InventoryClickEvent e) {
+        saveLater(e.getView().getTopInventory());
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onStorageDrag(InventoryDragEvent e) {
+        saveLater(e.getView().getTopInventory());
+    }
+
+    @EventHandler
+    public void onStorageClose(InventoryCloseEvent e) {
+        if (!(e.getInventory().getHolder() instanceof Storage st)) return;
+        if (open.get(st.display.getUniqueId()) != st) return;
+        save(st);
+        if (e.getInventory().getViewers().size() <= 1) open.remove(st.display.getUniqueId());
+    }
+
+    @EventHandler
+    public void onPunch(io.papermc.paper.event.player.PrePlayerAttackEntityEvent e) {
+        if (!(e.getAttacked() instanceof Interaction base)) return;
+        String id = base.getPersistentDataContainer().get(blockIdKey, PersistentDataType.STRING);
+        if (id == null) return;
+        e.setCancelled(true);
+        Player p = e.getPlayer();
+        if (p.getGameMode() == GameMode.ADVENTURE || p.getGameMode() == GameMode.SPECTATOR) return;
+
+        String hitKey = p.getUniqueId() + ":" + base.getUniqueId();
+        int count = hits.merge(hitKey, 1, Integer::sum);
+        if (count == 1) getServer().getScheduler().runTaskLater(this, () -> hits.remove(hitKey), 60L);
+        boolean creative = p.getGameMode() == GameMode.CREATIVE;
+        if (!creative && count < getConfig().getInt("blocks." + id + ".hits", 3)) {
+            p.playSound(base.getLocation(), Sound.BLOCK_WOOD_HIT, 1f, 1f);
+            return;
+        }
+        hits.remove(hitKey);
+        breakFurniture(p, base, id);
+    }
+
+    private void breakFurniture(Player p, Interaction base, String id) {
+        // чтобы плагины защиты территорий могли запретить ломание
+        var check = new org.bukkit.event.block.BlockBreakEvent(base.getLocation().getBlock(), p);
+        check.setDropItems(false);
+        if (!check.callEvent() || !base.isValid()) return;
+
+        Location drop = base.getLocation().add(0, 0.3, 0);
+        ItemStack item = buildItem(id, 1);
+        ItemDisplay display = displayOf(base, id);
+        if (display != null) {
+            Storage st = open.remove(display.getUniqueId());
+            if (st != null) {
+                save(st);
+                new ArrayList<>(st.inventory.getViewers()).forEach(HumanEntity::closeInventory);
+            }
+            var pdc = display.getPersistentDataContainer();
+            byte[] contents = pdc.get(key("contents"), PersistentDataType.BYTE_ARRAY);
+            if (contents != null) {
+                for (ItemStack content : ItemStack.deserializeItemsFromBytes(contents)) {
+                    if (content != null && !content.isEmpty()) drop.getWorld().dropItemNaturally(drop, content);
+                }
+            }
+            byte[] original = pdc.get(key("item"), PersistentDataType.BYTE_ARRAY);
+            if (original != null) item = ItemStack.deserializeBytes(original);
+            display.remove();
+        }
+        base.remove();
+        if (p.getGameMode() != GameMode.CREATIVE && item != null) drop.getWorld().dropItemNaturally(drop, item);
+        drop.getWorld().playSound(drop, Sound.BLOCK_WOOD_BREAK, 1f, 1f);
+    }
+
+    private void openMenu(Player p, Entity base, String blockId) {
         ConfigurationSection sec = getConfig().getConfigurationSection("blocks." + blockId);
         if (sec == null) return;
+        if ("STORAGE".equals(sec.getString("action"))) {
+            openStorage(p, base, blockId, sec);
+            return;
+        }
         Menu menu = new Menu(blockId);
         Inventory inv = Bukkit.createInventory(menu, 9, color(sec.getString("name")));
         menu.inventory = inv;
@@ -296,125 +454,4 @@ public class MilRPItems extends JavaPlugin implements Listener {
 
     private boolean consume(Player p, String id, int amount) {
         if (id == null) return false;
-        ItemStack[] contents = p.getInventory().getStorageContents();
-        int found = 0;
-        for (ItemStack item : contents) {
-            if (id.equals(data(item, idKey))) found += item.getAmount();
-        }
-        if (found < amount) return false;
-        for (ItemStack item : contents) {
-            if (amount <= 0) break;
-            if (!id.equals(data(item, idKey))) continue;
-            int take = Math.min(amount, item.getAmount());
-            item.setAmount(item.getAmount() - take);
-            amount -= take;
-        }
-        return true;
-    }
-
-    private final Map<String, Long> useCooldowns = new HashMap<>();
-    private final Set<UUID> pending = new HashSet<>();
-
-    // Функции предмета берутся из раздела items.<id>.use по внутреннему ID, название не важно
-    @EventHandler
-    public void onUse(PlayerInteractEvent e) {
-        if (e.getHand() != EquipmentSlot.HAND) return;
-        if (!e.getAction().isRightClick()) return;
-        ItemStack item = e.getItem();
-        String id = data(item, idKey);
-        if (id == null) return;
-        ConfigurationSection use = getConfig().getConfigurationSection("items." + id + ".use");
-        if (use == null) return;
-        e.setCancelled(true);
-        Player p = e.getPlayer();
-
-        String key = p.getUniqueId() + ":" + id;
-        long now = System.currentTimeMillis();
-        long left = useCooldowns.getOrDefault(key, 0L) - now;
-        if (left > 0) {
-            p.sendActionBar(color("&cПерезарядка: " + (left + 999) / 1000 + " с"));
-            return;
-        }
-        if (pending.contains(p.getUniqueId())) return;
-
-        int delay = use.getInt("delay", 0);
-        if (delay <= 0) {
-            activate(p, item, id, use);
-            return;
-        }
-        pending.add(p.getUniqueId());
-        int slot = p.getInventory().getHeldItemSlot();
-        int[] seconds = {delay};
-        getServer().getScheduler().runTaskTimer(this, task -> {
-            ItemStack held = p.getInventory().getItemInMainHand();
-            if (!p.isOnline() || p.isDead() || p.getInventory().getHeldItemSlot() != slot
-                    || !id.equals(data(held, idKey))) {
-                p.sendActionBar(color("&cДействие прервано"));
-            } else if (seconds[0] > 0) {
-                p.sendActionBar(color("&eПрименение: " + seconds[0]-- + " с"));
-                return;
-            } else {
-                activate(p, held, id, use);
-                p.sendActionBar(color("&aГотово"));
-            }
-            pending.remove(p.getUniqueId());
-            task.cancel();
-        }, 0L, 20L);
-    }
-
-    private void activate(Player p, ItemStack item, String id, ConfigurationSection use) {
-        double cooldown = use.getDouble("cooldown", 1);
-        useCooldowns.put(p.getUniqueId() + ":" + id, System.currentTimeMillis() + (long) (cooldown * 1000));
-        if (cooldown > 0) {
-            // своя группа перезарядки, чтобы не затрагивать другие предметы из того же материала
-            ItemMeta meta = item.getItemMeta();
-            var component = meta.getUseCooldown();
-            component.setCooldownGroup(new NamespacedKey(this, id));
-            component.setCooldownSeconds((float) cooldown);
-            meta.setUseCooldown(component);
-            item.setItemMeta(meta);
-            p.setCooldown(item, (int) (cooldown * 20));
-        }
-
-        // Формат эффекта: название:секунды:уровень
-        for (String line : use.getStringList("effects")) {
-            try {
-                String[] part = line.split(":");
-                var effect = io.papermc.paper.registry.RegistryAccess.registryAccess()
-                        .getRegistry(io.papermc.paper.registry.RegistryKey.MOB_EFFECT)
-                        .get(NamespacedKey.minecraft(part[0]));
-                if (effect == null) throw new IllegalArgumentException();
-                p.addPotionEffect(new org.bukkit.potion.PotionEffect(effect,
-                        Integer.parseInt(part[1]) * 20, Integer.parseInt(part[2]) - 1));
-            } catch (RuntimeException ex) {
-                getLogger().warning("Неверный эффект у " + id + ": " + line);
-            }
-        }
-        String sound = use.getString("sound");
-        if (sound != null) p.getWorld().playSound(p.getLocation(), sound, 1f, 1f);
-        String particle = use.getString("particle");
-        if (particle != null) {
-            try {
-                p.getWorld().spawnParticle(Particle.valueOf(particle), p.getLocation().add(0, 1, 0), 20, 0.4, 0.5, 0.4);
-            } catch (IllegalArgumentException ex) {
-                getLogger().warning("Неверная частица у " + id + ": " + particle);
-            }
-        }
-        double launch = use.getDouble("launch", 0);
-        if (launch != 0) p.setVelocity(p.getLocation().getDirection().multiply(launch));
-        if (use.getBoolean("consume", false)) item.setAmount(item.getAmount() - 1);
-    }
-
-    @EventHandler
-    public void onBookEdit(PlayerEditBookEvent e) {
-        BookMeta old = e.getPreviousBookMeta();
-        String id = old.getPersistentDataContainer().get(idKey, PersistentDataType.STRING);
-        if (id == null) return;
-        BookMeta updated = e.getNewBookMeta();
-        updated.displayName(old.displayName());
-        updated.setItemModel(old.getItemModel());
-        updated.getPersistentDataContainer().set(idKey, PersistentDataType.STRING, id);
-        updated.getPersistentDataContainer().set(typeKey, PersistentDataType.STRING, "BOOK");
-        e.setNewBookMeta(updated);
-    }
-}
+       
