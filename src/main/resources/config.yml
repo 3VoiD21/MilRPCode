@@ -1,0 +1,38 @@
+items:
+  ammo_545:
+    material: IRON_NUGGET
+    name: "&7Патроны 5.45x39"
+    model: "milrp:ammo_545"
+    type: ITEM
+  doc_book:
+    material: WRITABLE_BOOK
+    name: "&fКнига"
+    model: "milrp:doc_book"
+    type: BOOK
+  doc_folder:
+    material: WRITABLE_BOOK
+    name: "&fДеловая папка"
+    model: "milrp:doc_folder"
+    type: BOOK
+  doc_stack:
+    material: WRITABLE_BOOK
+    name: "&fСтопка бумаг"
+    model: "milrp:doc_stack"
+    type: BOOK
+  doc_report:
+    material: WRITABLE_BOOK
+    name: "&fБланк отчёта"
+    model: "milrp:doc_report"
+    type: BOOK
+  doc_cert:
+    material: WRITABLE_BOOK
+    name: "&fСвидетельство"
+    model: "milrp:doc_cert"
+    type: BOOK
+
+blocks:
+  docs_box:
+    name: "&eКоробка с документами"
+    model: "milrp:docs_box"
+    action: "MENU"
+    menu_items: ["doc_book", "doc_folder", "doc_stack", "doc_report", "doc_cert"]
