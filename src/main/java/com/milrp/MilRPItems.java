@@ -312,6 +312,55 @@ public class MilRPItems extends JavaPlugin implements Listener {
         return true;
     }
 
+    private final Map<String, Long> useCooldowns = new HashMap<>();
+
+    // Функции предмета берутся из раздела items.<id>.use по внутреннему ID, название не важно
+    @EventHandler
+    public void onUse(PlayerInteractEvent e) {
+        if (e.getHand() != EquipmentSlot.HAND) return;
+        if (!e.getAction().isRightClick()) return;
+        ItemStack item = e.getItem();
+        String id = data(item, idKey);
+        if (id == null) return;
+        ConfigurationSection use = getConfig().getConfigurationSection("items." + id + ".use");
+        if (use == null) return;
+        e.setCancelled(true);
+        Player p = e.getPlayer();
+
+        String key = p.getUniqueId() + ":" + id;
+        long now = System.currentTimeMillis();
+        if (now < useCooldowns.getOrDefault(key, 0L)) return;
+        useCooldowns.put(key, now + (long) (use.getDouble("cooldown", 1) * 1000));
+
+        // Формат эффекта: название:секунды:уровень
+        for (String line : use.getStringList("effects")) {
+            try {
+                String[] part = line.split(":");
+                var effect = io.papermc.paper.registry.RegistryAccess.registryAccess()
+                        .getRegistry(io.papermc.paper.registry.RegistryKey.MOB_EFFECT)
+                        .get(NamespacedKey.minecraft(part[0]));
+                if (effect == null) throw new IllegalArgumentException();
+                p.addPotionEffect(new org.bukkit.potion.PotionEffect(effect,
+                        Integer.parseInt(part[1]) * 20, Integer.parseInt(part[2]) - 1));
+            } catch (RuntimeException ex) {
+                getLogger().warning("Неверный эффект у " + id + ": " + line);
+            }
+        }
+        String sound = use.getString("sound");
+        if (sound != null) p.getWorld().playSound(p.getLocation(), sound, 1f, 1f);
+        String particle = use.getString("particle");
+        if (particle != null) {
+            try {
+                p.getWorld().spawnParticle(Particle.valueOf(particle), p.getLocation().add(0, 1, 0), 20, 0.4, 0.5, 0.4);
+            } catch (IllegalArgumentException ex) {
+                getLogger().warning("Неверная частица у " + id + ": " + particle);
+            }
+        }
+        double launch = use.getDouble("launch", 0);
+        if (launch != 0) p.setVelocity(p.getLocation().getDirection().multiply(launch));
+        if (use.getBoolean("consume", false)) item.setAmount(item.getAmount() - 1);
+    }
+
     @EventHandler
     public void onBookEdit(PlayerEditBookEvent e) {
         BookMeta old = e.getPreviousBookMeta();
