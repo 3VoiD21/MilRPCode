@@ -25,6 +25,7 @@ public class MilRPItems extends JavaPlugin implements Listener {
     private static final class Menu implements InventoryHolder {
         private final String blockId;
         private Inventory inventory;
+        private int page;
         private Menu(String blockId) { this.blockId = blockId; }
         @Override
         public @NotNull Inventory getInventory() { return inventory; }
@@ -93,6 +94,10 @@ public class MilRPItems extends JavaPlugin implements Listener {
             sender.sendMessage("Команда только для игроков.");
             return true;
         }
+        if (args.length == 0 || args[0].equalsIgnoreCase("menu")) {
+            openCatalog(p, 0);
+            return true;
+        }
         if (args.length == 1 && args[0].equalsIgnoreCase("reload")) {
             reloadConfig();
             p.sendMessage(color("&aКонфиг перезагружен."));
@@ -128,7 +133,7 @@ public class MilRPItems extends JavaPlugin implements Listener {
             p.sendMessage(color("&cБлоки рядом удалены."));
             return true;
         }
-        p.sendMessage(color("&e/milrp give <id> [кол-во] | /milrp removeblock | /milrp reload"));
+        p.sendMessage(color("&e/milrp menu | /milrp give <id> [кол-во] | /milrp removeblock | /milrp reload"));
         return true;
     }
 
@@ -174,6 +179,34 @@ public class MilRPItems extends JavaPlugin implements Listener {
         }
     }
 
+    private void openCatalog(Player p, int page) {
+        List<String> ids = new ArrayList<>();
+        for (String section : List.of("items", "blocks")) {
+            ConfigurationSection sec = getConfig().getConfigurationSection(section);
+            if (sec != null) ids.addAll(sec.getKeys(false));
+        }
+        int pages = Math.max(1, (ids.size() + 44) / 45);
+        Menu menu = new Menu(null);
+        menu.page = Math.max(0, Math.min(page, pages - 1));
+        Inventory inv = Bukkit.createInventory(menu, 54,
+                color("&8Предметы MilRP " + (menu.page + 1) + "/" + pages));
+        menu.inventory = inv;
+        for (int i = 0; i < 45 && menu.page * 45 + i < ids.size(); i++) {
+            inv.setItem(i, buildItem(ids.get(menu.page * 45 + i), 1));
+        }
+        if (menu.page > 0) inv.setItem(45, button("&eНазад"));
+        if (menu.page < pages - 1) inv.setItem(53, button("&eДальше"));
+        p.openInventory(inv);
+    }
+
+    private ItemStack button(String name) {
+        ItemStack item = new ItemStack(Material.ARROW);
+        ItemMeta meta = item.getItemMeta();
+        meta.displayName(color(name));
+        item.setItemMeta(meta);
+        return item;
+    }
+
     private void openMenu(Player p, String blockId) {
         ConfigurationSection sec = getConfig().getConfigurationSection("blocks." + blockId);
         if (sec == null) return;
@@ -213,6 +246,17 @@ public class MilRPItems extends JavaPlugin implements Listener {
         if (e.getClickedInventory() != e.getView().getTopInventory()) return;
         if (!(e.getWhoClicked() instanceof Player p)) return;
         ItemStack clicked = e.getCurrentItem();
+        if (menu.blockId == null) {
+            int slot = e.getSlot();
+            if ((slot == 45 || slot == 53) && clicked != null) {
+                int next = menu.page + (slot == 45 ? -1 : 1);
+                getServer().getScheduler().runTask(this, () -> openCatalog(p, next));
+                return;
+            }
+            String id = data(clicked, idKey);
+            if (id != null) give(p, buildItem(id, e.isShiftClick() ? clicked.getMaxStackSize() : 1));
+            return;
+        }
         String itemId = data(clicked, idKey);
         if (itemId == null) return;
 
