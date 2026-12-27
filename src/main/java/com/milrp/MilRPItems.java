@@ -454,4 +454,125 @@ public class MilRPItems extends JavaPlugin implements Listener {
 
     private boolean consume(Player p, String id, int amount) {
         if (id == null) return false;
-       
+        ItemStack[] contents = p.getInventory().getStorageContents();
+        int found = 0;
+        for (ItemStack item : contents) {
+            if (id.equals(data(item, idKey))) found += item.getAmount();
+        }
+        if (found < amount) return false;
+        for (ItemStack item : contents) {
+            if (amount <= 0) break;
+            if (!id.equals(data(item, idKey))) continue;
+            int take = Math.min(amount, item.getAmount());
+            item.setAmount(item.getAmount() - take);
+            amount -= take;
+        }
+        return true;
+    }
+
+    private final Map<String, Long> useCooldowns = new HashMap<>();
+    private final Set<UUID> pending = new HashSet<>();
+
+    // Функции предмета берутся из раздела items.<id>.use по внутреннему ID, название не важно
+    @EventHandler
+    public void onUse(PlayerInteractEvent e) {
+        if (e.getHand() != EquipmentSlot.HAND) return;
+        if (!e.getAction().isRightClick()) return;
+        ItemStack item = e.getItem();
+        String id = data(item, idKey);
+        if (id == null) return;
+        ConfigurationSection use = getConfig().getConfigurationSection("items." + id + ".use");
+        if (use == null) return;
+        e.setCancelled(true);
+        Player p = e.getPlayer();
+
+        String key = p.getUniqueId() + ":" + id;
+        long now = System.currentTimeMillis();
+        long left = useCooldowns.getOrDefault(key, 0L) - now;
+        if (left > 0) {
+            p.sendActionBar(color("&cПерезарядка: " + (left + 999) / 1000 + " с"));
+            return;
+        }
+        if (pending.contains(p.getUniqueId())) return;
+
+        int delay = use.getInt("delay", 0);
+        if (delay <= 0) {
+            activate(p, item, id, use);
+            return;
+        }
+        pending.add(p.getUniqueId());
+        int slot = p.getInventory().getHeldItemSlot();
+        int[] seconds = {delay};
+        getServer().getScheduler().runTaskTimer(this, task -> {
+            ItemStack held = p.getInventory().getItemInMainHand();
+            if (!p.isOnline() || p.isDead() || p.getInventory().getHeldItemSlot() != slot
+                    || !id.equals(data(held, idKey))) {
+                p.sendActionBar(color("&cДействие прервано"));
+            } else if (seconds[0] > 0) {
+                p.sendActionBar(color("&eПрименение: " + seconds[0]-- + " с"));
+                return;
+            } else {
+                activate(p, held, id, use);
+                p.sendActionBar(color("&aГотово"));
+            }
+            pending.remove(p.getUniqueId());
+            task.cancel();
+        }, 0L, 20L);
+    }
+
+    private void activate(Player p, ItemStack item, String id, ConfigurationSection use) {
+        double cooldown = use.getDouble("cooldown", 1);
+        useCooldowns.put(p.getUniqueId() + ":" + id, System.currentTimeMillis() + (long) (cooldown * 1000));
+        if (cooldown > 0) {
+            // своя группа перезарядки, чтобы не затрагивать другие предметы из того же материала
+            ItemMeta meta = item.getItemMeta();
+            var component = meta.getUseCooldown();
+            component.setCooldownGroup(new NamespacedKey(this, id));
+            component.setCooldownSeconds((float) cooldown);
+            meta.setUseCooldown(component);
+            item.setItemMeta(meta);
+            p.setCooldown(item, (int) (cooldown * 20));
+        }
+
+        // Формат эффекта: название:секунды:уровень
+        for (String line : use.getStringList("effects")) {
+            try {
+                String[] part = line.split(":");
+                var effect = io.papermc.paper.registry.RegistryAccess.registryAccess()
+                        .getRegistry(io.papermc.paper.registry.RegistryKey.MOB_EFFECT)
+                        .get(NamespacedKey.minecraft(part[0]));
+                if (effect == null) throw new IllegalArgumentException();
+                p.addPotionEffect(new org.bukkit.potion.PotionEffect(effect,
+                        Integer.parseInt(part[1]) * 20, Integer.parseInt(part[2]) - 1));
+            } catch (RuntimeException ex) {
+                getLogger().warning("Неверный эффект у " + id + ": " + line);
+            }
+        }
+        String sound = use.getString("sound");
+        if (sound != null) p.getWorld().playSound(p.getLocation(), sound, 1f, 1f);
+        String particle = use.getString("particle");
+        if (particle != null) {
+            try {
+                p.getWorld().spawnParticle(Particle.valueOf(particle), p.getLocation().add(0, 1, 0), 20, 0.4, 0.5, 0.4);
+            } catch (IllegalArgumentException ex) {
+                getLogger().warning("Неверная частица у " + id + ": " + particle);
+            }
+        }
+        double launch = use.getDouble("launch", 0);
+        if (launch != 0) p.setVelocity(p.getLocation().getDirection().multiply(launch));
+        if (use.getBoolean("consume", false)) item.setAmount(item.getAmount() - 1);
+    }
+
+    @EventHandler
+    public void onBookEdit(PlayerEditBookEvent e) {
+        BookMeta old = e.getPreviousBookMeta();
+        String id = old.getPersistentDataContainer().get(idKey, PersistentDataType.STRING);
+        if (id == null) return;
+        BookMeta updated = e.getNewBookMeta();
+        updated.displayName(old.displayName());
+        updated.setItemModel(old.getItemModel());
+        updated.getPersistentDataContainer().set(idKey, PersistentDataType.STRING, id);
+        updated.getPersistentDataContainer().set(typeKey, PersistentDataType.STRING, "BOOK");
+        e.setNewBookMeta(updated);
+    }
+}
