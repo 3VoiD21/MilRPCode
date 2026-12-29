@@ -295,9 +295,32 @@ public class ConfigManager {
     }
 
     public ItemData getItemByStack(ItemStack item) {
-        if (item == null || !item.hasItemMeta()) return null;
+        // Безопасно для старых стеков: смотрим только PDC item_id, материал не проверяем
+        if (item == null || item.isEmpty() || !item.hasItemMeta()) return null;
         String id = getItemId(item);
         return id != null ? itemsCache.get(id) : null;
+    }
+
+    /**
+     * Перевыдаёт предмет по актуальному шаблону из конфига (чинит старые стеки,
+     * например патроны, выданные до смены материала на IRON_NUGGET).
+     * Возвращает null, если предмет не относится к MilRP.
+     */
+    public ItemStack reissue(ItemStack old) {
+        if (old == null || old.isEmpty()) return null;
+        String id = getItemId(old);
+        if (id == null) return null;
+        ItemData itemData = itemsCache.get(id);
+        if (itemData != null) {
+            return buildStandardItem(itemData, old.getAmount());
+        }
+        GunData weapon = weaponsCache.get(id);
+        if (weapon != null && "WEAPON".equals(getItemType(old))) {
+            ItemStack fresh = buildWeaponItem(weapon, old.getAmount());
+            setMagAmmo(fresh, getMagAmmo(old));
+            return fresh;
+        }
+        return null;
     }
 
     public GunData getGunByStack(ItemStack item) {

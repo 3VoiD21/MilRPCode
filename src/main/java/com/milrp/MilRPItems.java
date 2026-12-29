@@ -1,6 +1,5 @@
 package com.milrp;
 
-import net.kyori.adventure.key.Key;
 import com.milrp.commands.MilRPCommand;
 import com.milrp.data.GunData;
 import com.milrp.gui.MenuListener;
@@ -13,6 +12,7 @@ import com.milrp.weapons.GunListener;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import org.bukkit.*;
+import org.bukkit.block.Block;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.HumanEntity;
 import org.bukkit.entity.ItemDisplay;
@@ -422,6 +422,38 @@ public class MilRPItems extends JavaPlugin {
         return null;
     }
 
+    /**
+     * Убирает структурный блок (NOTE_BLOCK/BARRIER), относящийся к данному дисплею.
+     * Ищет блоки в радиусе ~1 блока от дисплея и удаляет только те, рядом с центром
+     * которых есть ItemDisplay с тем же block_id, чтобы не задеть чужие блоки.
+     */
+    public void removeStructure(ItemDisplay display, String blockId) {
+        if (display == null || blockId == null) return;
+        World world = display.getWorld();
+        Location base = display.getLocation();
+        NamespacedKey key = new NamespacedKey(this, "block_id");
+        int cx = base.getBlockX(), cy = base.getBlockY(), cz = base.getBlockZ();
+        for (int x = -1; x <= 1; x++) {
+            for (int y = -1; y <= 1; y++) {
+                for (int z = -1; z <= 1; z++) {
+                    Block block = world.getBlockAt(cx + x, cy + y, cz + z);
+                    Material type = block.getType();
+                    if (type != Material.NOTE_BLOCK && type != Material.BARRIER) continue;
+                    Location center = block.getLocation().add(0.5, 0.5, 0.5);
+                    if (center.distanceSquared(base) > 1.2) continue;
+                    boolean belongs = false;
+                    for (Entity en : world.getNearbyEntities(center, 0.85, 0.85, 0.85)) {
+                        if (en instanceof ItemDisplay d && blockId.equals(d.getPersistentDataContainer().get(key, PersistentDataType.STRING))) {
+                            belongs = true;
+                            break;
+                        }
+                    }
+                    if (belongs) block.setType(Material.AIR);
+                }
+            }
+        }
+    }
+
     public void breakFurniture(Player p, ItemDisplay display, String id) {
         if (display == null) return;
 
@@ -450,8 +482,8 @@ public class MilRPItems extends JavaPlugin {
         byte[] original = pdc.get(new NamespacedKey(this, "item"), PersistentDataType.BYTE_ARRAY);
         if (original != null) item = ItemStack.deserializeBytes(original);
 
+        removeStructure(display, id);
         display.remove();
-        display.getLocation().getBlock().setType(Material.AIR);
 
         if (p.getGameMode() != GameMode.CREATIVE && item != null) drop.getWorld().dropItemNaturally(drop, item);
         drop.getWorld().playSound(drop, Sound.BLOCK_WOOD_BREAK, 1f, 1f);
@@ -514,8 +546,8 @@ public class MilRPItems extends JavaPlugin {
         byte[] original = pdc.get(new NamespacedKey(this, "item"), PersistentDataType.BYTE_ARRAY);
         if (original != null) item = ItemStack.deserializeBytes(original);
 
+        removeStructure(display, blockId);
         display.remove();
-        display.getLocation().getBlock().setType(Material.AIR);
 
         if (p.getGameMode() != GameMode.CREATIVE && item != null) {
             p.getInventory().addItem(item);

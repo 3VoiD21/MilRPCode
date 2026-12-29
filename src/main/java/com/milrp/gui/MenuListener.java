@@ -67,7 +67,8 @@ public class MenuListener implements Listener {
 
         String craft = configManager.getCraftKey(clicked);
         if (craft == null) {
-            plugin.give(p, configManager.buildItem(itemId, 1));
+            // Shift-клик выдаёт полный стак, обычный клик — один предмет
+            plugin.give(p, configManager.buildItem(itemId, e.isShiftClick() ? clicked.getMaxStackSize() : 1));
             plugin.getServer().getScheduler().runTask(plugin, () -> p.closeInventory());
             return;
         }

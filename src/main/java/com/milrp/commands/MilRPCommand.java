@@ -70,6 +70,23 @@ public class MilRPCommand implements org.bukkit.command.CommandExecutor, org.buk
             return true;
         }
 
+        if (args.length == 1 && args[0].equalsIgnoreCase("reissue")) {
+            // Перевыдача предметов MilRP по актуальному шаблону (лечит старые патроны и т.п.)
+            int replaced = 0;
+            ItemStack[] contents = p.getInventory().getStorageContents();
+            for (int i = 0; i < contents.length; i++) {
+                ItemStack old = contents[i];
+                if (old == null || old.isEmpty()) continue;
+                ItemStack fresh = configManager.reissue(old);
+                if (fresh == null) continue;
+                contents[i] = fresh;
+                replaced++;
+            }
+            p.getInventory().setStorageContents(contents);
+            p.sendMessage(Component.text("Перевыдано предметов: " + replaced));
+            return true;
+        }
+
         if (args.length == 1 && args[0].equalsIgnoreCase("removeblock")) {
             for (Entity en : p.getNearbyEntities(3, 3, 3)) {
                 String id = en.getPersistentDataContainer().get(
@@ -82,7 +99,7 @@ public class MilRPCommand implements org.bukkit.command.CommandExecutor, org.buk
             return true;
         }
 
-        p.sendMessage(Component.text("/milrp menu | /milrp give <id> [кол-во] | /milrp removeblock | /milrp reload"));
+        p.sendMessage(Component.text("/milrp menu | /milrp give <id> [кол-во] | /milrp reissue | /milrp removeblock | /milrp reload"));
         return true;
     }
 
@@ -96,7 +113,7 @@ public class MilRPCommand implements org.bukkit.command.CommandExecutor, org.buk
     public List<String> onTabComplete(org.bukkit.command.CommandSender sender, org.bukkit.command.Command command, String label, String[] args) {
         List<String> options = new ArrayList<>();
         if (args.length == 1) {
-            options.addAll(Arrays.asList("menu", "give", "removeblock", "reload"));
+            options.addAll(Arrays.asList("menu", "give", "reissue", "removeblock", "reload"));
         } else if (args.length == 2 && args[0].equalsIgnoreCase("give")) {
             // Загружаем ID из кэша вместо конфига
             for (String id : configManager.getItemsCache().keySet()) {

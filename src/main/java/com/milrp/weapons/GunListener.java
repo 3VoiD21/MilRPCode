@@ -9,16 +9,17 @@ import org.bukkit.entity.*;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
+import org.bukkit.event.entity.EntityDamageByEntityEvent;
+import org.bukkit.event.entity.ProjectileHitEvent;
 import org.bukkit.event.player.*;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
-import org.bukkit.inventory.meta.ItemMeta;
-import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.scheduler.BukkitTask;
 import org.bukkit.util.BoundingBox;
 import org.bukkit.util.RayTraceResult;
 import org.bukkit.util.Vector;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -32,17 +33,19 @@ public class GunListener implements Listener {
 
     private final Map<UUID, Long> lastShot = new HashMap<>();
 
-    // Данные динамических пуль (сущность ItemDisplay -> параметры)
+    // Данные динамических пуль (снежок -> параметры полёта)
     private static final class Bullet {
         final Player shooter;
         final GunData gun;
         final Vector velocity;
+        Location pos;
         double traveled;
 
-        Bullet(Player shooter, GunData gun, Vector velocity) {
+        Bullet(Player shooter, GunData gun, Vector velocity, Location pos) {
             this.shooter = shooter;
             this.gun = gun;
             this.velocity = velocity;
+            this.pos = pos;
         }
     }
 
@@ -89,21 +92,14 @@ public class GunListener implements Listener {
         double speed = Math.max(0.05, data.bulletSpeed());
         Vector step = dir.clone().multiply(speed / 20.0); // скорость в блоках за тик
 
-        // Визуальная пуля: ItemDisplay с моделью bullet_model
-        ItemDisplay display = p.getWorld().spawn(eye.clone().add(dir.clone().multiply(0.8)), ItemDisplay.class, d -> {
-            ItemStack visual = new ItemStack(Material.PAPER);
-            ItemMeta meta = visual.getItemMeta();
-            if (data.bulletModel() != null) {
-                NamespacedKey key = NamespacedKey.fromString(data.bulletModel().asString());
-                if (key != null) meta.setItemModel(key);
-            }
-            visual.setItemMeta(meta);
-            d.setItemStack(visual);
-            d.setBillboard(Display.Billboard.CENTER);
-            d.getPersistentDataContainer().set(new NamespacedKey(plugin, "is_bullet"), PersistentDataType.INTEGER, 1);
+        // Настоящий снежок в качестве пули; траекторию ведём вручную в tickBullets
+        Location spawnLoc = eye.clone().add(dir.clone().multiply(0.8));
+        Snowball snowball = p.getWorld().spawn(spawnLoc, Snowball.class, s -> {
+            s.setGravity(false); // гравитацию применяем сами по bullet_gravity
+            s.setVelocity(step);
         });
 
-        bullets.put(display.getUniqueId(), new Bullet(p, data, step));
+        bullets.put(snowball.getUniqueId(), new Bullet(p, data, step, spawnLoc.clone()));
 
         p.getWorld().playSound(eye, data.shootSound(), 2f, 1f);
 
@@ -140,55 +136,75 @@ public class GunListener implements Listener {
         while (it.hasNext()) {
             Map.Entry<UUID, Bullet> entry = it.next();
             Entity entity = Bukkit.getEntity(entry.getKey());
-            if (!(entity instanceof ItemDisplay display) || !display.isValid()) {
+            if (!(entity instanceof Snowball snowball) || !snowball.isValid()) {
+                if (entity instanceof Snowball s) s.remove();
                 it.remove();
                 continue;
             }
 
             Bullet b = entry.getValue();
-            World world = display.getWorld();
+            World world = snowball.getWorld();
 
             // Гравитация (если включена)
             if (b.gun.gravity()) {
                 b.velocity.add(new Vector(0, -0.04, 0));
             }
 
-            Location from = display.getLocation();
-            Location to = from.clone().add(b.velocity);
             double stepLen = b.velocity.length();
+            if (stepLen < 1e-6) {
+                snowball.remove();
+                it.remove();
+                continue;
+            }
 
-            // Проверка попадания по пути
-            RayTraceResult blockHit = world.rayTraceBlocks(from, b.velocity.clone().normalize(), stepLen + 0.1);
-            LivingEntity target = findTarget(world, from, to, b.shooter);
-            boolean hitEntity = target != null;
-            boolean hitBlock = blockHit != null && (target == null || blockHit.getHitPosition().distanceSquared(from.toVector())
-                    <= target.getLocation().add(0, target.getHeight() / 2.0, 0).toVector().distanceSquared(from.toVector()));
+            // Разбиваем шаг на подшаги, чтобы пуля не пролетала сквозь цели и блоки
+            int substeps = Math.max(1, (int) Math.ceil(stepLen / 0.08));
+            Vector sub = b.velocity.clone().multiply(1.0 / substeps);
+            double subLen = sub.length();
+            boolean removed = false;
 
-            if (hitEntity || hitBlock) {
-                Location impact;
-                if (hitEntity) {
-                    impact = closestPoint(from, to, target.getEyeLocation());
-                    applyHit(b, target, impact);
-                } else {
-                    impact = blockHit.getHitPosition().toLocation(world);
-                    applyBlockHit(b, display, impact, blockHit);
+            for (int s = 0; s < substeps; s++) {
+                Location from = b.pos.clone();
+                Location to = from.clone().add(sub);
+
+                RayTraceResult blockHit = world.rayTraceBlocks(from, sub.clone().normalize(), subLen + 0.05);
+                LivingEntity target = findTarget(world, from, to, b.shooter);
+                boolean hitEntity = target != null;
+                boolean hitBlock = blockHit != null && (target == null || blockHit.getHitPosition().distanceSquared(from.toVector())
+                        <= target.getLocation().add(0, target.getHeight() / 2.0, 0).toVector().distanceSquared(from.toVector()));
+
+                if (hitEntity || hitBlock) {
+                    Location impact;
+                    if (hitEntity) {
+                        impact = closestPoint(from, to, target.getEyeLocation());
+                        applyHit(b, target, impact);
+                    } else {
+                        impact = blockHit.getHitPosition().toLocation(world);
+                        applyBlockHit(b, impact, blockHit);
+                    }
+                    playHitActions(b, impact);
+                    double dist = b.traveled + from.toVector().distance(impact.toVector());
+                    b.shooter.sendActionBar(plugin.color("&7Последний выстрел &8— &f" + (int) b.gun.damage()
+                            + " урона &8| &7дистанция &f" + String.format("%.1f", dist) + " м"));
+                    snowball.remove();
+                    it.remove();
+                    removed = true;
+                    break;
                 }
-                playHitActions(b, display, impact);
-                b.shooter.sendActionBar(plugin.color("&7Последний выстрел &8— &f" + (int) b.gun.damage()
-                        + " урона &8| &7дистанция &f" + String.format("%.1f", b.traveled) + " м"));
-                display.remove();
-                it.remove();
-                continue;
-            }
 
-            b.traveled += stepLen;
-            if (b.traveled >= b.gun.range()) {
-                display.remove();
-                it.remove();
-                continue;
+                b.traveled += subLen;
+                if (b.traveled >= b.gun.range()) {
+                    snowball.remove();
+                    it.remove();
+                    removed = true;
+                    break;
+                }
+                b.pos = to;
             }
+            if (removed) continue;
 
-            display.teleport(to);
+            snowball.teleport(b.pos);
+            snowball.setVelocity(b.velocity);
         }
     }
 
@@ -233,14 +249,14 @@ public class GunListener implements Listener {
         target.damage(damage, b.shooter);
     }
 
-    private void applyBlockHit(Bullet b, ItemDisplay display, Location impact, RayTraceResult hit) {
+    private void applyBlockHit(Bullet b, Location impact, RayTraceResult hit) {
         // Искры о блок
         if (hit.getHitBlockFace() != null) {
             b.shooter.getWorld().spawnParticle(Particle.CRIT, impact, 6, 0.1, 0.1, 0.1, 0.05);
         }
     }
 
-    private void playHitActions(Bullet b, ItemDisplay display, Location impact) {
+    private void playHitActions(Bullet b, Location impact) {
         if (b.gun.onHitActions() == null || b.gun.onHitActions().isEmpty()) return;
         if (b.shooter != null && b.shooter.isOnline()) {
             actionExecutor.executeActionsAt(b.shooter, impact, b.gun.onHitActions());
@@ -256,14 +272,29 @@ public class GunListener implements Listener {
             bulletTask.cancel();
             bulletTask = null;
         }
-        for (UUID id : bullets.keySet()) {
+        for (UUID id : new ArrayList<>(bullets.keySet())) {
             Entity e = Bukkit.getEntity(id);
-            if (e != null) e.remove();
+            if (e instanceof Snowball s) s.remove();
         }
         bullets.clear();
     }
 
     // ===================== EVENT HANDLERS =====================
+
+    // Снежок-пуля не должен наносить ванильный урон и отбрасывать цели
+    @EventHandler
+    public void onProjectileHit(ProjectileHitEvent e) {
+        if (e.getEntity() instanceof Snowball s && bullets.containsKey(s.getUniqueId())) {
+            e.setCancelled(true);
+        }
+    }
+
+    @EventHandler
+    public void onSnowballDamage(EntityDamageByEntityEvent e) {
+        if (e.getDamager() instanceof Snowball s && bullets.containsKey(s.getUniqueId())) {
+            e.setCancelled(true);
+        }
+    }
 
     @EventHandler
     public void onEntityInteract(PlayerInteractEntityEvent e) {
