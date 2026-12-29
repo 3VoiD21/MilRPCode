@@ -65,7 +65,7 @@ public class ConfigManager {
 
             Material material = Material.matchMaterial(itemSec.getString("material", "PAPER"));
             String name = itemSec.getString("name", id);
-            Key model = Key.key(itemSec.getString("model", ""));
+            Key model = parseKey(itemSec.getString("model"));
 
             String type = itemSec.getString("type", "ITEM");
             int stackSize = itemSec.getInt("stack_size", 64);
@@ -87,8 +87,8 @@ public class ConfigManager {
 
             Material material = Material.matchMaterial(weaponSec.getString("material", "IRON_HORSE_ARMOR"));
             String name = weaponSec.getString("name", id);
-            Key model = Key.key(weaponSec.getString("model", ""));
-            Key aimModel = Key.key(weaponSec.getString("aim_model", ""));
+            Key model = parseKey(weaponSec.getString("model"));
+            Key aimModel = parseKey(weaponSec.getString("aim_model"));
 
             String ammoId = weaponSec.getString("ammo_id", "");
             int magSize = weaponSec.getInt("mag_size", 30);
@@ -110,7 +110,7 @@ public class ConfigManager {
 
             double bulletSpeed = weaponSec.getDouble("bullet_speed", 1.5);
             boolean gravity = weaponSec.getBoolean("bullet_gravity", false);
-            Key bulletModel = Key.key(weaponSec.getString("bullet_model", ""));
+            Key bulletModel = parseKey(weaponSec.getString("bullet_model"));
 
             List<String> onHitActions = weaponSec.getStringList("on_hit_actions");
 
@@ -134,7 +134,7 @@ public class ConfigManager {
 
             Material material = Material.matchMaterial(meleeSec.getString("material", "IRON_SWORD"));
             String name = meleeSec.getString("name", id);
-            Key model = Key.key(meleeSec.getString("model", ""));
+            Key model = parseKey(meleeSec.getString("model"));
 
             double damage = meleeSec.getDouble("damage", 7.0);
             double attackSpeed = meleeSec.getDouble("attack_speed", 1.6);
@@ -165,7 +165,7 @@ public class ConfigManager {
             if (blockSec == null) continue;
 
             String name = blockSec.getString("name", id);
-            Key model = Key.key(blockSec.getString("model", ""));
+            Key model = parseKey(blockSec.getString("model"));
             String action = blockSec.getString("action", "MENU");
             List<String> menuItems = blockSec.getStringList("menu_items");
             int rows = blockSec.getInt("rows", 3);
@@ -200,62 +200,77 @@ public class ConfigManager {
     private List<ItemData.Action> parseActions(ConfigurationSection useSec) {
         if (useSec == null) return List.of();
 
+        int delay = Math.max(0, useSec.getInt("delay", 0));
+        int cooldown = Math.max(0, useSec.getInt("cooldown", 0));
+        boolean consume = useSec.getBoolean("consume", false);
+
         List<ItemData.Action> actions = new ArrayList<>();
         for (String actionStr : useSec.getStringList("actions")) {
-            actions.add(parseActionString(actionStr));
+            ItemData.Action action = parseActionString(actionStr, delay, cooldown, consume);
+            if (action != null) actions.add(action);
         }
 
-        // Backward compatibility: preserve old fields if actions is empty
+        // Backward compatibility: старые поля use.sound/effects/particle/launch
         if (actions.isEmpty()) {
-            int delay = useSec.getInt("delay", 0);
-            int cooldown = useSec.getInt("cooldown", 0);
-            boolean consume = useSec.getBoolean("consume", false);
-
-            if (useSec.contains("sound") || useSec.contains("effects") || useSec.contains("particle") || useSec.contains("launch")) {
-                actions.add(new ItemData.Action("legacy", "", delay, cooldown, consume));
+            for (String line : useSec.getStringList("effects")) {
+                ItemData.Action action = parseActionString("[effect] " + line, delay, cooldown, consume);
+                if (action != null) actions.add(action);
+            }
+            String sound = useSec.getString("sound");
+            if (sound != null && !sound.isBlank()) {
+                String trimmedSound = sound.trim();
+                // Позволяем указывать и "name", и "name volume pitch"
+                String withParams = trimmedSound.split("\\s+").length >= 3 ? trimmedSound : trimmedSound + " 1.0 1.0";
+                ItemData.Action action = parseActionString("[sound] " + withParams, delay, cooldown, consume);
+                if (action != null) actions.add(action);
+            }
+            String particle = useSec.getString("particle");
+            if (particle != null && !particle.isBlank()) {
+                String value = particle.contains(":") ? particle.trim() : particle.trim() + " 20";
+                ItemData.Action action = parseActionString("[particle] " + value, delay, cooldown, consume);
+                if (action != null) actions.add(action);
+            }
+            double launch = useSec.getDouble("launch", 0);
+            if (launch != 0) {
+                ItemData.Action action = parseActionString("[launch] " + launch, delay, cooldown, consume);
+                if (action != null) actions.add(action);
             }
         }
 
         return actions;
     }
 
-    private ItemData.Action parseActionString(String action) {
+    private ItemData.Action parseActionString(String action, int delay, int cooldown, boolean consume) {
         if (action == null || action.isEmpty()) return null;
 
         String trimmed = action.trim();
 
         // [sound] <звук> <громкость> <тон>
         if (trimmed.startsWith("[sound]")) {
-            String[] parts = trimmed.substring(7).trim().split("\\s+");
-            if (parts.length >= 1) {
-                return new ItemData.Action("sound", parts[0],
-                        0, 0, false);
+            String value = trimmed.substring(7).trim();
+            if (!value.isEmpty()) {
+                return new ItemData.Action("sound", value, delay, cooldown, consume);
             }
         }
         // [effect] <эффект>:<секунды>:<уровень>
         else if (trimmed.startsWith("[effect]")) {
-            return new ItemData.Action("effect", trimmed.substring(8).trim(),
-                    0, 0, false);
+            return new ItemData.Action("effect", trimmed.substring(8).trim(), delay, cooldown, consume);
         }
         // [launch] <сила>
         else if (trimmed.startsWith("[launch]")) {
-            return new ItemData.Action("launch", trimmed.substring(8).trim(),
-                    0, 0, false);
+            return new ItemData.Action("launch", trimmed.substring(8).trim(), delay, cooldown, consume);
         }
         // [particle] <частица> <количество>
         else if (trimmed.startsWith("[particle]")) {
-            return new ItemData.Action("particle", trimmed.substring(10).trim(),
-                    0, 0, false);
+            return new ItemData.Action("particle", trimmed.substring(10).trim(), delay, cooldown, consume);
         }
         // [message] <текст>
         else if (trimmed.startsWith("[message]")) {
-            return new ItemData.Action("message", trimmed.substring(9).trim(),
-                    0, 0, false);
+            return new ItemData.Action("message", trimmed.substring(9).trim(), delay, cooldown, consume);
         }
         // [console] <команда с %player%>
         else if (trimmed.startsWith("[console]")) {
-            return new ItemData.Action("console", trimmed.substring(9).trim(),
-                    0, 0, false);
+            return new ItemData.Action("console", trimmed.substring(9).trim(), delay, cooldown, consume);
         }
 
         return null;
@@ -382,6 +397,7 @@ public class ConfigManager {
         ItemData itemData = itemsCache.get(id);
         GunData weaponData = weaponsCache.get(id);
         BlockData blockData = blocksCache.get(id);
+        MeleeData meleeData = meleeCache.get(id);
 
         if (itemData != null) {
             return buildStandardItem(itemData, amount);
@@ -389,16 +405,19 @@ public class ConfigManager {
             return buildWeaponItem(weaponData, amount);
         } else if (blockData != null) {
             return buildBlockItem(blockData, amount);
+        } else if (meleeData != null) {
+            return buildMeleeItem(meleeData, amount);
         }
         return null;
     }
 
     private ItemStack buildStandardItem(ItemData data, int amount) {
-        ItemStack item = new ItemStack(data.material(), amount);
+        ItemStack item = new ItemStack(data.material(), Math.max(1, Math.min(amount, Math.max(1, data.stackSize()))));
         ItemMeta meta = item.getItemMeta();
         meta.displayName(color(data.name()));
-        if (data.model() != null && !data.model().equals(Key.key(""))) {
-            meta.setItemModel(org.bukkit.NamespacedKey.fromString(data.model().asString()));
+        if (data.model() != null) {
+            NamespacedKey modelKey = NamespacedKey.fromString(data.model().asString());
+            if (modelKey != null) meta.setItemModel(modelKey);
         }
         meta.getPersistentDataContainer().set(idKey, PersistentDataType.STRING, data.id());
         meta.getPersistentDataContainer().set(typeKey, PersistentDataType.STRING, data.type());
@@ -410,8 +429,9 @@ public class ConfigManager {
         ItemStack item = new ItemStack(data.material(), amount);
         ItemMeta meta = item.getItemMeta();
         meta.displayName(color(data.name()));
-        if (data.model() != null && !data.model().equals(Key.key(""))) {
-            meta.setItemModel(org.bukkit.NamespacedKey.fromString(data.model().asString()));
+        if (data.model() != null) {
+            NamespacedKey modelKey = NamespacedKey.fromString(data.model().asString());
+            if (modelKey != null) meta.setItemModel(modelKey);
         }
         meta.getPersistentDataContainer().set(idKey, PersistentDataType.STRING, data.id());
         meta.getPersistentDataContainer().set(typeKey, PersistentDataType.STRING, "WEAPON");
@@ -424,10 +444,38 @@ public class ConfigManager {
         ItemStack item = new ItemStack(Material.BARRIER, amount);
         ItemMeta meta = item.getItemMeta();
         meta.displayName(color(data.name()));
+        if (data.model() != null) {
+            NamespacedKey modelKey = NamespacedKey.fromString(data.model().asString());
+            if (modelKey != null) meta.setItemModel(modelKey);
+        }
         meta.getPersistentDataContainer().set(idKey, PersistentDataType.STRING, data.id());
         meta.getPersistentDataContainer().set(typeKey, PersistentDataType.STRING, "BLOCK");
         item.setItemMeta(meta);
         return item;
+    }
+
+    private ItemStack buildMeleeItem(MeleeData data, int amount) {
+        ItemStack item = new ItemStack(data.material() != null ? data.material() : Material.IRON_SWORD, amount);
+        ItemMeta meta = item.getItemMeta();
+        meta.displayName(color(data.name()));
+        if (data.model() != null) {
+            NamespacedKey modelKey = NamespacedKey.fromString(data.model().asString());
+            if (modelKey != null) meta.setItemModel(modelKey);
+        }
+        meta.getPersistentDataContainer().set(idKey, PersistentDataType.STRING, data.id());
+        meta.getPersistentDataContainer().set(typeKey, PersistentDataType.STRING, "MELEE");
+        item.setItemMeta(meta);
+        return item;
+    }
+
+    private Key parseKey(String raw) {
+        if (raw == null || raw.isBlank()) return null;
+        try {
+            return Key.key(raw.trim());
+        } catch (IllegalArgumentException ex) {
+            plugin.getLogger().warning("Некорректный ключ модели: " + raw);
+            return null;
+        }
     }
 
     private final NamespacedKey idKey;

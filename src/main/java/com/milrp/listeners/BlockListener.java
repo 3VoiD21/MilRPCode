@@ -90,12 +90,13 @@ public class BlockListener implements Listener {
         });
     }
 
-    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = false)
+    @EventHandler
     public void onBlockItemUse(PlayerInteractEvent e) {
         // ПКМ в воздухе предметом-блоком с action: MENU (например, «Тактический ящик») открывает его меню
-        if (e.getHand() != EquipmentSlot.HAND || e.getAction() != Action.RIGHT_CLICK_AIR) return;
+        if (e.getHand() != EquipmentSlot.HAND || !e.getAction().isRightClick()) return;
+        if (e.getClickedBlock() != null) return;
 
-        String blockId = plugin.getBlockId(e.getItem());
+        String blockId = itemBlockId(e.getItem());
         if (blockId == null) return;
 
         BlockData data = configManager.getBlock(blockId);
@@ -103,6 +104,32 @@ public class BlockListener implements Listener {
 
         e.setCancelled(true);
         plugin.openItemMenu(e.getPlayer(), blockId);
+    }
+
+    /**
+     * ID блока у предмета: основной ключ item_id (как хранится в buildBlockItem),
+     * запасной block_id (для старых предметов).
+     */
+    private String itemBlockId(ItemStack item) {
+        String type = configManager.getItemType(item);
+        String id = configManager.getItemId(item);
+        if ("BLOCK".equals(type) && id != null) return id;
+        return plugin.getBlockId(item);
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = false)
+    public void onBlockLeftClick(PlayerInteractEvent e) {
+        if (e.getAction() != Action.LEFT_CLICK_BLOCK || e.getClickedBlock() == null) return;
+        Block block = e.getClickedBlock();
+        if (block.getType() != Material.NOTE_BLOCK && block.getType() != Material.BARRIER) return;
+        Location center = block.getLocation().add(0.5, 0.5, 0.5);
+        for (Entity en : block.getWorld().getNearbyEntities(center, 0.85, 0.85, 0.85)) {
+            if (en instanceof ItemDisplay d && d.getPersistentDataContainer().has(
+                    new NamespacedKey(plugin, "block_id"), PersistentDataType.STRING)) {
+                e.setCancelled(true);
+                return;
+            }
+        }
     }
 
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = false)
@@ -113,12 +140,17 @@ public class BlockListener implements Listener {
         Player p = e.getPlayer();
         Block block = e.getClickedBlock();
 
-        // Ищем ItemDisplay с тегом block_id в радиусе 1.2 блока от центра
+        // Отменяем ванильное взаимодействие только для структурных блоков (NOTE_BLOCK / BARRIER),
+        // чтобы не ломать двери, сундуки и прочие обычные блоки
+        if (block.getType() != Material.NOTE_BLOCK && block.getType() != Material.BARRIER) return;
+        e.setCancelled(true);
+
+        // Ищем ItemDisplay с тегом block_id в радиусе 0.85 блока от центра
         Location center = block.getLocation().add(0.5, 0.5, 0.5);
         ItemDisplay display = null;
         String blockId = null;
 
-        for (Entity en : block.getWorld().getNearbyEntities(center, 1.2, 1.2, 1.2)) {
+        for (Entity en : block.getWorld().getNearbyEntities(center, 0.85, 0.85, 0.85)) {
             if (en instanceof ItemDisplay d) {
                 String id = d.getPersistentDataContainer().get(
                         new NamespacedKey(plugin, "block_id"), PersistentDataType.STRING);
@@ -135,8 +167,19 @@ public class BlockListener implements Listener {
         BlockData data = configManager.getBlock(blockId);
         if (data == null) return;
 
-        // Отменяем событие (чтобы нотный блок не пищал) и открываем меню
-        e.setCancelled(true);
+        // Защита от двойного открытия: игрок уже смотрит в это хранилище/меню
+        if (p.getOpenInventory().getTopInventory().getHolder() instanceof MilRPItems.Menu menu
+                && display.equals(menu.display)) {
+            e.setCancelled(true);
+            return;
+        }
+        if (p.getOpenInventory().getTopInventory().getHolder() instanceof MilRPItems.Storage storage
+                && display.equals(storage.display)) {
+            e.setCancelled(true);
+            return;
+        }
+
+        // Отменяем событие для структурного блока и открываем меню
         if (plugin.getConfig().getBoolean("debug", false)) {
             plugin.getLogger().info("[MilRPItems] Opening GUI for block: " + blockId);
         }

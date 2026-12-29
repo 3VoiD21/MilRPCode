@@ -2,22 +2,20 @@ package com.milrp.listeners;
 
 import com.milrp.MilRPItems;
 import com.milrp.data.ItemData;
+import com.milrp.data.MeleeData;
 import com.milrp.managers.ConfigManager;
 import com.milrp.mechanics.ActionExecutor;
-import org.bukkit.entity.HumanEntity;
+import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
+import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.player.PlayerDropItemEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
-import org.bukkit.event.player.PlayerSwapHandItemsEvent;
-import org.bukkit.GameMode;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
-import org.bukkit.inventory.meta.ItemMeta;
-import org.bukkit.NamespacedKey;
-import org.bukkit.scheduler.BukkitTask;
+import org.bukkit.util.Vector;
 
 public class ItemUseListener implements Listener {
 
@@ -31,11 +29,68 @@ public class ItemUseListener implements Listener {
         this.actionExecutor = actionExecutor;
     }
 
+    // ===================== MELEE =====================
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onMeleeHit(EntityDamageByEntityEvent e) {
+        if (!(e.getDamager() instanceof Player p)) return;
+        if (e.getDamager().getUniqueId().equals(e.getEntity().getUniqueId())) return;
+
+        ItemStack weapon = p.getInventory().getItemInMainHand();
+        MeleeData data = configManager.getMeleeByStack(weapon);
+        if (data == null) return;
+
+        // Кулдаун атаки (соответствует attack_speed)
+        double attacksPerSecond = data.attackSpeed();
+        if (attacksPerSecond > 0) {
+            String key = p.getUniqueId() + ":" + data.id() + ":attack";
+            long now = System.currentTimeMillis();
+            long next = plugin.getUseCooldowns().getOrDefault(key, 0L);
+            if (now < next) {
+                e.setCancelled(true);
+                return;
+            }
+            plugin.getUseCooldowns().put(key, now + (long) (1000.0 / attacksPerSecond));
+        }
+
+        e.setDamage(data.damage());
+
+        if (data.launchStrength() > 0 && e.getEntity() instanceof LivingEntity target) {
+            Vector dir = target.getLocation().toVector().subtract(p.getLocation().toVector()).setY(0);
+            if (dir.lengthSquared() > 0.001) {
+                dir.normalize().multiply(data.launchStrength()).setY(0.35);
+                target.setVelocity(target.getVelocity().add(dir));
+            }
+        }
+
+        if (data.sound() != null) actionExecutor.executeAction(p, "[sound] " + data.sound() + " 1.0 1.0");
+        if (data.particle() != null) actionExecutor.executeAction(p, "[particle] " + data.particle() + " 15");
+        if (data.effects() != null) {
+            for (String effect : data.effects()) {
+                actionExecutor.executeAction(p, "[effect] " + effect);
+            }
+        }
+        if (data.onHitActions() != null && !data.onHitActions().isEmpty()) {
+            actionExecutor.executeActions(p, data.onHitActions());
+        }
+    }
+
     @EventHandler
     public void onUse(PlayerInteractEvent e) {
         if (e.getHand() != EquipmentSlot.HAND) return;
         if (!e.getAction().isRightClick()) return;
         ItemStack item = e.getItem();
+        if (item == null) return;
+
+        // Спецспособности холодного оружия по ПКМ
+        MeleeData melee = configManager.getMeleeByStack(item);
+        if (melee != null) {
+            if (melee.onHitActions() == null || melee.onHitActions().isEmpty()) return;
+            e.setCancelled(true);
+            handleMeleeUse(e.getPlayer(), melee);
+            return;
+        }
+
         String id = configManager.getItemId(item);
         if (id == null) return;
 
@@ -90,6 +145,23 @@ public class ItemUseListener implements Listener {
         }, 0L, 20L);
     }
 
+    /**
+     * ПКМ холодным оружием: ближний бой без патронов/снарядов, только use-действия.
+     */
+    private void handleMeleeUse(Player p, MeleeData data) {
+        String key = p.getUniqueId() + ":" + data.id();
+        long now = System.currentTimeMillis();
+        long left = plugin.getUseCooldowns().getOrDefault(key, 0L) - now;
+        if (left > 0) {
+            p.sendActionBar(plugin.color("&cПерезарядка: " + (left + 999) / 1000 + " с"));
+            return;
+        }
+        actionExecutor.executeActions(p, data.onHitActions());
+        if (data.cooldownSeconds() > 0) {
+            plugin.getUseCooldowns().put(key, now + data.cooldownSeconds() * 1000L);
+        }
+    }
+
     private void processUseAction(Player p, ItemStack item, String id, java.util.List<ItemData.Action> actions) {
         for (ItemData.Action action : actions) {
             processSingleAction(p, action);
@@ -99,15 +171,7 @@ public class ItemUseListener implements Listener {
         int cooldown = actions.stream().mapToInt(ItemData.Action::cooldown).max().orElse(0);
         if (cooldown > 0) {
             plugin.getUseCooldowns().put(p.getUniqueId() + ":" + id, System.currentTimeMillis() + (long) (cooldown * 1000));
-            ItemMeta meta = item.getItemMeta();
-            if (meta != null) {
-                var component = meta.getUseCooldown();
-                component.setCooldownGroup(new NamespacedKey(plugin, id));
-                component.setCooldownSeconds((float) cooldown);
-                meta.setUseCooldown(component);
-                item.setItemMeta(meta);
-            }
-            p.setCooldown(item, (int) (cooldown * 20));
+            p.setCooldown(item.getType(), cooldown * 20);
         }
 
         // Потребление предмета
@@ -137,98 +201,18 @@ public class ItemUseListener implements Listener {
         }
     }
 
-    @EventHandler(priority = EventPriority.LOWEST)
+    @EventHandler(priority = EventPriority.HIGHEST)
     public void onDrop(PlayerDropItemEvent e) {
-        if (plugin.getReloads().containsKey(e.getPlayer().getUniqueId())) {
-            e.setCancelled(true);
-            return;
+        Player p = e.getPlayer();
+        if (plugin.getReloads().containsKey(p.getUniqueId())) {
+            // Во время перезарядки запрещаем выброс только перезаряжаемого оружия
+            if (configManager.getGunByStack(e.getItemDrop().getItemStack()) != null) {
+                e.setCancelled(true);
+                return;
+            }
         }
         ItemStack dropped = e.getItemDrop().getItemStack();
         plugin.setAimModel(dropped, false);
         e.getItemDrop().setItemStack(dropped);
-    }
-
-    @EventHandler
-    public void onSwap(PlayerSwapHandItemsEvent e) {
-        Player p = e.getPlayer();
-        if (p.getGameMode() == GameMode.SPECTATOR) return;
-
-        ItemStack mainHand = e.getOffHandItem();
-        if (!"WEAPON".equals(configManager.getItemType(mainHand))) return;
-
-        com.milrp.data.GunData w = configManager.getGunByStack(mainHand);
-        if (w == null) return;
-
-        int magSize = w.magSize();
-        String ammoId = w.ammoId();
-        double reloadTime = w.reloadTime();
-
-        // Если магазин полный - отменяем
-        if (configManager.getMagAmmo(mainHand) >= magSize) {
-            e.setCancelled(true);
-            return;
-        }
-
-        // Если уже перезаряжается - отменяем
-        if (plugin.getReloads().containsKey(p.getUniqueId())) {
-            e.setCancelled(true);
-            return;
-        }
-
-        // Проверяем достаточно ли патронов
-        int needed = magSize - configManager.getMagAmmo(mainHand);
-        if (!plugin.consume(p, ammoId, needed)) {
-            e.setCancelled(true);
-            return;
-        }
-
-        // Запускаем задачу
-        int finalNeeded = needed;
-        String finalAmmoId = ammoId;
-        int finalMagSize = magSize;
-        double finalReloadTime = reloadTime;
-        int startSlot = p.getInventory().getHeldItemSlot();
-        org.bukkit.scheduler.BukkitTask task = new org.bukkit.scheduler.BukkitRunnable() {
-            @Override
-            public void run() {
-                if (!p.isOnline() || p.isDead() || p.getInventory().getHeldItemSlot() != startSlot) {
-                    plugin.cancelReload(p, true);
-                    return;
-                }
-
-                ItemStack currentMainHand = p.getInventory().getItemInMainHand();
-                if (!"WEAPON".equals(configManager.getItemType(currentMainHand)) ||
-                        !configManager.getItemId(currentMainHand).equals(configManager.getItemId(mainHand))) {
-                    plugin.cancelReload(p, true);
-                    return;
-                }
-
-                // Если магазин полон - завершаем перезарядку
-                if (configManager.getMagAmmo(currentMainHand) >= finalMagSize) {
-                    plugin.cancelReload(p, true);
-                    p.sendActionBar(plugin.color("&aПерезаряжено!"));
-                    return;
-                }
-
-                // Отображаем таймер
-                p.sendActionBar(plugin.color("&eПерезарядка: " + String.format("%.1f", finalReloadTime) + " с"));
-
-                // По истечении времени завершаем перезарядку
-                plugin.getServer().getScheduler().runTask(plugin, () -> {
-                    String id = configManager.getItemId(currentMainHand);
-                    com.milrp.data.GunData weaponData = configManager.getGun(id);
-                    if (weaponData != null) {
-                        plugin.consume(p, finalAmmoId, finalNeeded);
-                        configManager.setMagAmmo(currentMainHand, finalMagSize);
-                        p.playSound(p.getLocation(), weaponData.reloadSound(), 1f, 1f);
-                        p.sendActionBar(plugin.color("&aПерезаряжено!"));
-                    }
-                });
-                this.cancel();
-            }
-        }.runTaskTimer(plugin, 0L, (long) (finalReloadTime * 20));
-
-        plugin.getReloads().put(p.getUniqueId(), task);
-        e.setCancelled(true);
     }
 }

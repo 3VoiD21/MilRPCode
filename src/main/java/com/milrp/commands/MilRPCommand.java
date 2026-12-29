@@ -29,6 +29,12 @@ public class MilRPCommand implements org.bukkit.command.CommandExecutor, org.buk
 
     @Override
     public boolean onCommand(org.bukkit.command.CommandSender sender, org.bukkit.command.Command command, String label, String[] args) {
+        if (args.length == 1 && args[0].equalsIgnoreCase("reload")) {
+            configManager.reload();
+            sender.sendMessage(Component.text("Конфиг перезагружен."));
+            return true;
+        }
+
         if (!(sender instanceof Player p)) {
             sender.sendMessage(Component.text("Команда только для игроков."));
             return true;
@@ -36,12 +42,6 @@ public class MilRPCommand implements org.bukkit.command.CommandExecutor, org.buk
 
         if (args.length == 0 || args[0].equalsIgnoreCase("menu")) {
             plugin.openCatalog(p, 0);
-            return true;
-        }
-
-        if (args.length == 1 && args[0].equalsIgnoreCase("reload")) {
-            configManager.reload();
-            p.sendMessage(Component.text("Конфиг перезагружен."));
             return true;
         }
 
@@ -60,8 +60,9 @@ public class MilRPCommand implements org.bukkit.command.CommandExecutor, org.buk
                 p.sendMessage(Component.text("Предмет не найден в config.yml"));
                 return true;
             }
+            boolean stackable = item.getMaxStackSize() > 1;
             while (amount > 0) {
-                int part = Math.min(amount, item.getMaxStackSize());
+                int part = stackable ? Math.min(amount, item.getMaxStackSize()) : 1;
                 give(p, configManager.buildItem(args[1], part));
                 amount -= part;
             }
@@ -102,6 +103,9 @@ public class MilRPCommand implements org.bukkit.command.CommandExecutor, org.buk
                 options.add(id);
             }
             for (String id : configManager.getWeaponsCache().keySet()) {
+                options.add(id);
+            }
+            for (String id : configManager.getMeleeCache().keySet()) {
                 options.add(id);
             }
             for (String id : configManager.getBlocksCache().keySet()) {

@@ -5,7 +5,6 @@ import com.milrp.managers.ConfigManager;
 import org.bukkit.Sound;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
-import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.inventory.*;
 import org.bukkit.inventory.Inventory;
@@ -26,17 +25,19 @@ public class MenuListener implements Listener {
     @EventHandler
     public void onGuiClick(InventoryClickEvent e) {
         // Проверяем кнопку демонтажа (&cЗабрать блок) в любом GUI структурного блока
-        if (e.getCurrentItem() != null) {
+        if (e.getCurrentItem() != null && e.getCurrentItem().hasItemMeta()) {
             String pickupBlock = e.getCurrentItem().getItemMeta().getPersistentDataContainer()
                 .get(new NamespacedKey(plugin, "pickup_block"), PersistentDataType.STRING);
             if (pickupBlock != null) {
                 e.setCancelled(true);
                 // Определяем тип инвентаря и извлекаем нужные данные
                 Inventory topInv = e.getView().getTopInventory();
-                if (topInv.getHolder() instanceof com.milrp.MilRPItems.Storage st) {
-                    plugin.pickupBlock((Player) e.getWhoClicked(), st.display, pickupBlock);
-                } else if (topInv.getHolder() instanceof com.milrp.MilRPItems.Menu menu) {
-                    plugin.pickupBlock((Player) e.getWhoClicked(), menu.display, pickupBlock);
+                if (e.getWhoClicked() instanceof Player p) {
+                    if (topInv.getHolder() instanceof com.milrp.MilRPItems.Storage st) {
+                        plugin.pickupBlock(p, st.display, pickupBlock);
+                    } else if (topInv.getHolder() instanceof com.milrp.MilRPItems.Menu menu) {
+                        plugin.pickupBlock(p, menu.display, pickupBlock);
+                    }
                 }
                 return;
             }
@@ -99,14 +100,45 @@ public class MenuListener implements Listener {
         }
     }
 
-    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    @EventHandler
     public void onStorageClick(InventoryClickEvent e) {
-        saveLater(e.getView().getTopInventory());
+        Inventory top = e.getView().getTopInventory();
+        if (!(top.getHolder() instanceof com.milrp.MilRPItems.Storage st)) return;
+
+        // Клик по кнопке демонтажа уже обработан в onGuiClick
+        if (e.isCancelled()) return;
+
+        // Последний слот (кнопка демонтажа) забрать или перетащить нельзя
+        if (e.getClickedInventory() != null && e.getClickedInventory().equals(top)
+                && e.getRawSlot() == top.getSize() - 1) {
+            e.setCancelled(true);
+            return;
+        }
+        // Пустую кнопку в курсоре в хранилище не кладём
+        if (e.getClickedInventory() != null && e.getClickedInventory().equals(top)
+                && e.getCursor() != null && e.getCursor().hasItemMeta()
+                && e.getCursor().getItemMeta().getPersistentDataContainer().has(
+                        new NamespacedKey(plugin, "pickup_block"), PersistentDataType.STRING)) {
+            e.setCancelled(true);
+            return;
+        }
+        saveLater(top);
     }
 
-    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    @EventHandler
     public void onStorageDrag(InventoryDragEvent e) {
-        saveLater(e.getView().getTopInventory());
+        Inventory top = e.getView().getTopInventory();
+        if (top.getHolder() instanceof com.milrp.MilRPItems.Storage) {
+            for (int slot : e.getRawSlots()) {
+                if (slot < top.getSize()) {
+                    if (slot == top.getSize() - 1) {
+                        e.setCancelled(true);
+                        return;
+                    }
+                }
+            }
+            saveLater(top);
+        }
     }
 
     @EventHandler

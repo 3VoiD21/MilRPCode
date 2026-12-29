@@ -1,45 +1,33 @@
 package com.milrp;
 
 import com.milrp.commands.MilRPCommand;
+import com.milrp.data.GunData;
 import com.milrp.gui.MenuListener;
 import com.milrp.listeners.BlockListener;
 import com.milrp.listeners.ItemUseListener;
+import com.milrp.listeners.PlayerStateListener;
 import com.milrp.managers.ConfigManager;
 import com.milrp.mechanics.ActionExecutor;
 import com.milrp.weapons.GunListener;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import org.bukkit.*;
-import org.bukkit.block.Block;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.HumanEntity;
 import org.bukkit.entity.ItemDisplay;
-import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
-import org.bukkit.entity.Snowball;
-import org.bukkit.event.EventHandler;
-import org.bukkit.event.EventPriority;
-import org.bukkit.event.Listener;
 import org.bukkit.event.block.BlockBreakEvent;
-import org.bukkit.event.block.BlockPlaceEvent;
-import org.bukkit.event.entity.PlayerDeathEvent;
-import org.bukkit.event.entity.ProjectileHitEvent;
-import org.bukkit.event.entity.ProjectileLaunchEvent;
-import org.bukkit.event.inventory.*;
-import org.bukkit.event.player.*;
 import org.bukkit.inventory.*;
-import org.bukkit.inventory.meta.BookMeta;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
 import org.bukkit.scheduler.BukkitTask;
-import org.bukkit.util.Vector;
 
 import java.util.*;
 
-public class MilRPItems extends JavaPlugin implements Listener {
+public class MilRPItems extends JavaPlugin {
 
     private ConfigManager configManager;
     private ActionExecutor actionExecutor;
@@ -48,9 +36,8 @@ public class MilRPItems extends JavaPlugin implements Listener {
     private ItemUseListener itemUseListener;
     private MenuListener menuListener;
     private GunListener gunListener;
+    private PlayerStateListener playerStateListener;
 
-    private final Map<UUID, Integer> lastShot = new HashMap<>();
-    private final Map<String, Integer> hits = new HashMap<>();
     private final Map<String, Long> useCooldowns = new HashMap<>();
     private final Set<UUID> pending = new HashSet<>();
     private final Map<UUID, Storage> openStorage = new HashMap<>();
@@ -106,10 +93,6 @@ public class MilRPItems extends JavaPlugin implements Listener {
         return actionExecutor;
     }
 
-    public Map<String, Integer> getHits() {
-        return hits;
-    }
-
     public Map<String, Long> getUseCooldowns() {
         return useCooldowns;
     }
@@ -126,6 +109,10 @@ public class MilRPItems extends JavaPlugin implements Listener {
         return reloads;
     }
 
+    public GunListener getGunListener() {
+        return gunListener;
+    }
+
     // ===================== CORE METHODS =====================
 
     @Override
@@ -139,12 +126,13 @@ public class MilRPItems extends JavaPlugin implements Listener {
         itemUseListener = new ItemUseListener(this, configManager, actionExecutor);
         menuListener = new MenuListener(this, configManager);
         gunListener = new GunListener(this, configManager, actionExecutor);
+        playerStateListener = new PlayerStateListener(this);
 
-        getServer().getPluginManager().registerEvents(this, this);
         getServer().getPluginManager().registerEvents(blockListener, this);
         getServer().getPluginManager().registerEvents(itemUseListener, this);
         getServer().getPluginManager().registerEvents(menuListener, this);
         getServer().getPluginManager().registerEvents(gunListener, this);
+        getServer().getPluginManager().registerEvents(playerStateListener, this);
 
         getServer().getScheduler().runTaskTimer(this, this::updateAim, 1L, 2L);
         Objects.requireNonNull(getCommand("milrp")).setExecutor(milRPCommand);
@@ -155,6 +143,7 @@ public class MilRPItems extends JavaPlugin implements Listener {
     public void onDisable() {
         reloads.values().forEach(BukkitTask::cancel);
         reloads.clear();
+        if (gunListener != null) gunListener.clearBullets();
         for (Player pl : getServer().getOnlinePlayers()) {
             for (ItemStack it : pl.getInventory().getContents()) setAimModel(it, false);
         }
@@ -193,11 +182,11 @@ public class MilRPItems extends JavaPlugin implements Listener {
             int heldSlot = p.getInventory().getHeldItemSlot();
             for (int i = 0; i < p.getInventory().getSize(); i++) {
                 ItemStack item = p.getInventory().getItem(i);
-                org.bukkit.configuration.ConfigurationSection w = getConfig().getConfigurationSection("weapons." + configManager.getItemId(item));
-                if (w == null) continue;
+                GunData gun = configManager.getGunByStack(item);
+                if (gun == null) continue;
                 boolean aiming = i == heldSlot && p.isSneaking() && !reloads.containsKey(p.getUniqueId());
                 setAimModel(item, aiming);
-                int zoom = w.getInt("zoom_level", 2);
+                int zoom = gun.zoomLevel();
                 if (aiming && zoom > 0) {
                     p.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, 10, zoom - 1, false, false, false));
                 }
@@ -206,33 +195,39 @@ public class MilRPItems extends JavaPlugin implements Listener {
     }
 
     public void setAimModel(ItemStack item, boolean aiming) {
-        org.bukkit.configuration.ConfigurationSection w = getConfig().getConfigurationSection("weapons." + configManager.getItemId(item));
-        if (w == null) return;
-        String name = w.getString("model");
-        if (aiming) name = w.getString("aim_model", name);
-        if (name == null) return;
-        NamespacedKey model = NamespacedKey.fromString(name);
+        GunData gun = configManager.getGunByStack(item);
+        if (gun == null) return;
+        Key model = aiming ? gun.aimModel() : gun.model();
+        if (model == null) return;
+        NamespacedKey key = NamespacedKey.fromString(model.asString());
+        if (key == null) return;
         ItemMeta meta = item.getItemMeta();
-        if (model == null || model.equals(meta.getItemModel())) return;
-        meta.setItemModel(model);
+        if (meta == null || key.equals(meta.getItemModel())) return;
+        meta.setItemModel(key);
         item.setItemMeta(meta);
     }
 
     // ===================== BLOCK/DATA METHODS =====================
 
     public boolean hasBlockId(ItemStack item) {
+        String type = configManager.getItemType(item);
+        String id = configManager.getItemId(item);
+        if ("BLOCK".equals(type) && id != null) return true;
         if (item == null || !item.hasItemMeta()) return false;
         return item.getItemMeta().getPersistentDataContainer().has(new NamespacedKey(this, "block_id"), PersistentDataType.STRING);
     }
 
     public String getBlockId(ItemStack item) {
+        String type = configManager.getItemType(item);
+        String id = configManager.getItemId(item);
+        if ("BLOCK".equals(type) && id != null) return id;
         if (item == null || !item.hasItemMeta()) return null;
         return item.getItemMeta().getPersistentDataContainer().get(new NamespacedKey(this, "block_id"), PersistentDataType.STRING);
     }
 
     public void openCatalog(Player p, int page) {
         List<String> ids = new ArrayList<>();
-        for (String section : Arrays.asList("items", "weapons", "blocks")) {
+        for (String section : Arrays.asList("items", "weapons", "melee", "blocks")) {
             org.bukkit.configuration.ConfigurationSection sec = getConfig().getConfigurationSection(section);
             if (sec != null) ids.addAll(sec.getKeys(false));
         }
@@ -346,8 +341,20 @@ public class MilRPItems extends JavaPlugin implements Listener {
 
     public void openStorage(Player p, Entity base, String id, org.bukkit.configuration.ConfigurationSection sec) {
         ItemDisplay display = displayOf(base, id);
-        if (display == null) return;
-        Storage st = openStorage.get(display.getUniqueId());
+        if (display == null) {
+            // base может уже быть самим ItemDisplay
+            if (base instanceof ItemDisplay d && d.isValid()) {
+                display = d;
+            } else {
+                return;
+            }
+        }
+        Storage existing = openStorage.get(display.getUniqueId());
+        if (existing != null && !existing.inventory.getViewers().isEmpty()) {
+            p.sendMessage(color("&cЭтот ящик уже открыт другим игроком!"));
+            return;
+        }
+        Storage st = existing;
         if (st == null) {
             st = new Storage();
             st.display = display;
@@ -362,7 +369,7 @@ public class MilRPItems extends JavaPlugin implements Listener {
                         .append(title).build();
             }
             st.inventory = Bukkit.createInventory(st, rows * 9, title);
-            byte[] saved = display.getPersistentDataContainer().get(new NamespacedKey(this, "contents"), PersistentDataType.BYTE_ARRAY);
+            byte[] saved = display.getPersistentDataContainer().get(storageKey(), PersistentDataType.BYTE_ARRAY);
             if (saved != null) {
                 ItemStack[] items = ItemStack.deserializeItemsFromBytes(saved);
                 for (int i = 0; i < items.length; i++) {
@@ -373,27 +380,43 @@ public class MilRPItems extends JavaPlugin implements Listener {
             }
             openStorage.put(display.getUniqueId(), st);
         }
-        p.openInventory(st.inventory);
-        
-        // Добавляем кнопку демонтажа в последний слот
+
+        // Кнопка демонтажа в последний слот (не сохраняется в PDC)
         ItemStack pickupButton = new ItemStack(Material.RED_DYE);
         ItemMeta meta = pickupButton.getItemMeta();
         meta.displayName(color("&cЗабрать блок"));
         meta.getPersistentDataContainer().set(new NamespacedKey(this, "pickup_block"), PersistentDataType.STRING, id);
         pickupButton.setItemMeta(meta);
         st.inventory.setItem(st.inventory.getSize() - 1, pickupButton);
+
+        p.openInventory(st.inventory);
     }
 
     public void saveStorage(Storage st) {
-        st.display.getPersistentDataContainer().set(new NamespacedKey(this, "contents"), PersistentDataType.BYTE_ARRAY,
+        if (st == null || st.display == null || st.inventory == null) return;
+        // Не сохраняем служебную кнопку демонтажа в PDC хранилища
+        st.inventory.setItem(st.inventory.getSize() - 1, null);
+        st.display.getPersistentDataContainer().set(storageKey(), PersistentDataType.BYTE_ARRAY,
                 ItemStack.serializeItemsAsBytes(st.inventory.getContents()));
     }
 
+    private NamespacedKey storageKey() {
+        return new NamespacedKey(this, "contents");
+    }
+
     public ItemDisplay displayOf(Entity base, String id) {
+        if (base == null || id == null) return null;
+        // item_id совпадает с block_id (buildBlockItem пишет item_id)
+        NamespacedKey key = new NamespacedKey(this, "block_id");
+        if (base instanceof ItemDisplay d && d.isValid()) {
+            String baseId = d.getPersistentDataContainer().get(key, PersistentDataType.STRING);
+            if (id.equals(baseId)) return d;
+        }
         // Поиск ItemDisplay с радиусом 0.85 для 100% точности (соответствует стандарту GUI)
         for (Entity en : base.getNearbyEntities(0.85, 0.85, 0.85)) {
-            if (en instanceof ItemDisplay d && id.equals(d.getPersistentDataContainer()
-                    .get(new NamespacedKey(this, "block_id"), PersistentDataType.STRING))) return d;
+            if (en instanceof ItemDisplay d && id.equals(d.getPersistentDataContainer().get(key, PersistentDataType.STRING))) {
+                return d;
+            }
         }
         return null;
     }
@@ -416,7 +439,7 @@ public class MilRPItems extends JavaPlugin implements Listener {
         }
 
         var pdc = display.getPersistentDataContainer();
-        byte[] contents = pdc.get(new NamespacedKey(this, "contents"), PersistentDataType.BYTE_ARRAY);
+        byte[] contents = pdc.get(storageKey(), PersistentDataType.BYTE_ARRAY);
         if (contents != null) {
             for (ItemStack content : ItemStack.deserializeItemsFromBytes(contents)) {
                 if (content != null && !content.isEmpty()) drop.getWorld().dropItemNaturally(drop, content);
@@ -438,18 +461,17 @@ public class MilRPItems extends JavaPlugin implements Listener {
         if (blockId == null) return;
 
         // Проверяем, что это хранилище и оно пустое
-        Storage st = openStorage.remove(display.getUniqueId());
+        Storage st = openStorage.get(display.getUniqueId());
         if (st != null) {
             // Это хранилище - проверяем, что в нем нет предметов (кроме кнопки демонтажа)
             boolean isEmpty = true;
-            for (ItemStack item : st.inventory.getContents()) {
+            ItemStack[] contents = st.inventory.getContents();
+            for (int i = 0; i < contents.length; i++) {
+                ItemStack item = contents[i];
+                if (i == st.inventory.getSize() - 1) continue; // кнопка демонтажа
                 if (item != null && !item.isEmpty()) {
-                    String pickupTag = item.getItemMeta().getPersistentDataContainer()
-                            .get(new NamespacedKey(this, "pickup_block"), PersistentDataType.STRING);
-                    if (pickupTag == null) {
-                        isEmpty = false;
-                        break;
-                    }
+                    isEmpty = false;
+                    break;
                 }
             }
             if (!isEmpty) {
@@ -457,12 +479,17 @@ public class MilRPItems extends JavaPlugin implements Listener {
                 p.openInventory(st.inventory);
                 return;
             }
+            // Проверяем свободный слот до удаления хранилища из карты
+            if (p.getInventory().firstEmpty() == -1) {
+                p.sendMessage(color("&cОсвободите хотя бы один слот в инвентаре, чтобы забрать блок!"));
+                return;
+            }
+            openStorage.remove(display.getUniqueId());
+            st.inventory.clear();
             saveStorage(st);
             new ArrayList<>(st.inventory.getViewers()).forEach(HumanEntity::closeInventory);
-        }
-
-        // Проверяем свободный слот
-        if (p.getInventory().firstEmpty() == -1) {
+        } else if (p.getInventory().firstEmpty() == -1) {
+            // Проверяем свободный слот
             p.sendMessage(color("&cОсвободите хотя бы один слот в инвентаре, чтобы забрать блок!"));
             return;
         }
@@ -476,7 +503,7 @@ public class MilRPItems extends JavaPlugin implements Listener {
         ItemStack item = configManager.buildItem(blockId, 1);
 
         var pdc = display.getPersistentDataContainer();
-        byte[] contents = pdc.get(new NamespacedKey(this, "contents"), PersistentDataType.BYTE_ARRAY);
+        byte[] contents = pdc.get(storageKey(), PersistentDataType.BYTE_ARRAY);
         if (contents != null) {
             for (ItemStack content : ItemStack.deserializeItemsFromBytes(contents)) {
                 if (content != null && !content.isEmpty()) drop.getWorld().dropItemNaturally(drop, content);
@@ -494,91 +521,5 @@ public class MilRPItems extends JavaPlugin implements Listener {
         }
         drop.getWorld().playSound(drop, Sound.ENTITY_ITEM_PICKUP, 0.5f, 1f);
         p.closeInventory();
-    }
-
-    // ===================== EVENT HANDLERS =====================
-
-    @EventHandler
-    public void onBookEdit(PlayerEditBookEvent e) {
-        BookMeta old = e.getPreviousBookMeta();
-        String id = old.getPersistentDataContainer().get(new NamespacedKey(this, "item_id"), PersistentDataType.STRING);
-        if (id == null) return;
-        BookMeta updated = e.getNewBookMeta();
-        updated.displayName(old.displayName());
-        updated.setItemModel(old.getItemModel());
-        updated.getPersistentDataContainer().set(new NamespacedKey(this, "item_id"), PersistentDataType.STRING, id);
-        updated.getPersistentDataContainer().set(new NamespacedKey(this, "item_type"), PersistentDataType.STRING, "BOOK");
-        e.setNewBookMeta(updated);
-    }
-
-    @EventHandler
-    public void onQuit(PlayerQuitEvent e) {
-        cancelReload(e.getPlayer(), false);
-        lastShot.remove(e.getPlayer().getUniqueId());
-        for (ItemStack it : e.getPlayer().getInventory().getContents()) setAimModel(it, false);
-        String prefix = e.getPlayer().getUniqueId() + ":";
-        hits.keySet().removeIf(k -> k.startsWith(prefix));
-        long now = System.currentTimeMillis();
-        useCooldowns.values().removeIf(end -> end <= now);
-    }
-
-    @EventHandler(priority = EventPriority.LOWEST)
-    public void onReloadDrop(PlayerDropItemEvent e) {
-        if (reloads.containsKey(e.getPlayer().getUniqueId())) {
-            e.setCancelled(true);
-            return;
-        }
-        ItemStack dropped = e.getItemDrop().getItemStack();
-        setAimModel(dropped, false);
-        e.getItemDrop().setItemStack(dropped);
-    }
-
-    @EventHandler(priority = EventPriority.LOWEST)
-    public void onReloadClick(InventoryClickEvent e) {
-        if (reloads.containsKey(e.getWhoClicked().getUniqueId())) e.setCancelled(true);
-    }
-
-    @EventHandler(priority = EventPriority.LOWEST)
-    public void onReloadDrag(InventoryDragEvent e) {
-        if (reloads.containsKey(e.getWhoClicked().getUniqueId())) e.setCancelled(true);
-    }
-
-    @EventHandler
-    public void onGunnerDeath(PlayerDeathEvent e) {
-        reloads.remove(e.getPlayer().getUniqueId());
-        cancelReload(e.getPlayer(), false);
-        e.getDrops().forEach(it -> setAimModel(it, false));
-        for (ItemStack it : e.getPlayer().getInventory().getContents()) setAimModel(it, false);
-    }
-
-    @EventHandler
-    public void onProjectileLaunch(ProjectileLaunchEvent e) {
-        if (e.getEntity() instanceof Snowball snowball) {
-            if (snowball.getPersistentDataContainer().has(new NamespacedKey(this, "is_bullet"), PersistentDataType.INTEGER)) {
-                snowball.setGravity(false);
-            }
-        }
-    }
-
-    @EventHandler
-    public void onProjectileHit(ProjectileHitEvent e) {
-        if (e.getEntity() instanceof Snowball snowball) {
-            if (snowball.getPersistentDataContainer().has(new NamespacedKey(this, "is_bullet"), PersistentDataType.INTEGER)) {
-                double damage = snowball.getPersistentDataContainer()
-                        .getOrDefault(new NamespacedKey(this, "bullet_damage"), PersistentDataType.DOUBLE, 6.5);
-                double headshotMult = snowball.getPersistentDataContainer()
-                        .getOrDefault(new NamespacedKey(this, "bullet_headshot_mult"), PersistentDataType.DOUBLE, 1.8);
-
-                if (e.getHitEntity() instanceof LivingEntity target) {
-                    if (e.getHitBlock() == null || e.getHitBlockFace() == null) {
-                        boolean headshot = snowball.getLocation().getY() >= target.getEyeLocation().getY() - 0.35;
-                        if (headshot) damage *= headshotMult;
-                        target.setNoDamageTicks(0);
-                        Entity damager = snowball.getShooter() instanceof Entity ent ? ent : null;
-                        target.damage(damage, damager);
-                    }
-                }
-            }
-        }
     }
 }
