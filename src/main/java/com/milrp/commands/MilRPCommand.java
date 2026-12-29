@@ -6,7 +6,6 @@ import net.kyori.adventure.text.Component;
 import org.bukkit.Location;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.ItemDisplay;
-import org.bukkit.entity.Interaction;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 
@@ -74,8 +73,8 @@ public class MilRPCommand implements org.bukkit.command.CommandExecutor, org.buk
             for (Entity en : p.getNearbyEntities(3, 3, 3)) {
                 String id = en.getPersistentDataContainer().get(
                         new org.bukkit.NamespacedKey(plugin, "block_id"), org.bukkit.persistence.PersistentDataType.STRING);
-                if (id != null && en instanceof Interaction base) {
-                    plugin.breakFurniture(p, base, id);
+                if (id != null && en instanceof ItemDisplay display) {
+                    plugin.breakFurniture(p, display, id);
                 }
             }
             p.sendMessage(Component.text("Блоки рядом удалены."));

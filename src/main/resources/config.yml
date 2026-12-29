@@ -36,3 +36,24 @@ blocks:
     model: "milrp:docs_box"
     action: "MENU"
     menu_items: ["doc_book", "doc_folder", "doc_stack", "doc_report", "doc_cert"]
+
+weapons:
+  ak74:
+    material: IRON_HORSE_ARMOR
+    name: "&6АК-74"
+    model: "milrp:ak74"
+    aim_model: "milrp:ak74_aim"
+    ammo_id: "ammo_545"
+    mag_size: 30
+    reload_time: 2.5
+    fire_rate: 3
+    damage: 6.5
+    headshot_multiplier: 1.8
+    range: 80.0
+    spread: 0.03
+    aim_spread: 0.005
+    recoil: 0.15
+    zoom_level: 2
+    shoot_sound: "entity.firework_rocket.blast"
+    reload_sound: "block.iron_door.open"
+    empty_sound: "block.lever.click"

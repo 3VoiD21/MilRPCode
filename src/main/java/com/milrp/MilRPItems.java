@@ -12,7 +12,6 @@ import org.bukkit.block.Block;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.HumanEntity;
 import org.bukkit.entity.ItemDisplay;
-import org.bukkit.entity.Interaction;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -95,7 +94,7 @@ public class MilRPItems extends JavaPlugin implements Listener {
     @Override
     public void onEnable() {
         saveDefaultConfig();
-        
+
         itemManager = new ItemManager(this);
         milRPCommand = new MilRPCommand(this, itemManager);
         blockListener = new BlockListener(this, itemManager);
@@ -106,9 +105,10 @@ public class MilRPItems extends JavaPlugin implements Listener {
         getServer().getPluginManager().registerEvents(blockListener, this);
         getServer().getPluginManager().registerEvents(itemUseListener, this);
         getServer().getPluginManager().registerEvents(menuListener, this);
-        
+
         getServer().getScheduler().runTaskTimer(this, this::updateAim, 1L, 2L);
         Objects.requireNonNull(getCommand("milrp")).setExecutor(milRPCommand);
+        Objects.requireNonNull(getCommand("milrp")).setTabCompleter(milRPCommand);
     }
 
     @Override
@@ -273,31 +273,37 @@ public class MilRPItems extends JavaPlugin implements Listener {
     }
 
     public void breakFurniture(Player p, Interaction base, String id) {
-        var check = new org.bukkit.event.block.BlockBreakEvent(base.getLocation().getBlock(), p);
-        check.setDropItems(false);
-        if (!check.callEvent() || !base.isValid()) return;
-
-        Location drop = base.getLocation().add(0, 0.3, 0);
-        ItemStack item = itemManager.buildItem(id, 1);
         ItemDisplay display = displayOf(base, id);
-        if (display != null) {
-            Storage st = openStorage.remove(display.getUniqueId());
-            if (st != null) {
-                saveStorage(st);
-                new ArrayList<>(st.inventory.getViewers()).forEach(HumanEntity::closeInventory);
-            }
-            var pdc = display.getPersistentDataContainer();
-            byte[] contents = pdc.get(new NamespacedKey(this, "contents"), PersistentDataType.BYTE_ARRAY);
-            if (contents != null) {
-                for (ItemStack content : ItemStack.deserializeItemsFromBytes(contents)) {
-                    if (content != null && !content.isEmpty()) drop.getWorld().dropItemNaturally(drop, content);
-                }
-            }
-            byte[] original = pdc.get(new NamespacedKey(this, "item"), PersistentDataType.BYTE_ARRAY);
-            if (original != null) item = ItemStack.deserializeBytes(original);
-            display.remove();
+        if (display == null) return;
+
+        Location loc = display.getLocation().getBlock().getLocation();
+        var check = new org.bukkit.event.block.BlockBreakEvent(display.getLocation().getBlock(), p);
+        check.setDropItems(false);
+        if (!check.callEvent() || !display.isValid()) return;
+
+        Location drop = loc.clone().add(0.5, 0.3, 0.5);
+        ItemStack item = itemManager.buildItem(id, 1);
+
+        Storage st = openStorage.remove(display.getUniqueId());
+        if (st != null) {
+            saveStorage(st);
+            new ArrayList<>(st.inventory.getViewers()).forEach(HumanEntity::closeInventory);
         }
-        base.remove();
+
+        var pdc = display.getPersistentDataContainer();
+        byte[] contents = pdc.get(new NamespacedKey(this, "contents"), PersistentDataType.BYTE_ARRAY);
+        if (contents != null) {
+            for (ItemStack content : ItemStack.deserializeItemsFromBytes(contents)) {
+                if (content != null && !content.isEmpty()) drop.getWorld().dropItemNaturally(drop, content);
+            }
+        }
+
+        byte[] original = pdc.get(new NamespacedKey(this, "item"), PersistentDataType.BYTE_ARRAY);
+        if (original != null) item = ItemStack.deserializeBytes(original);
+
+        display.remove();
+        display.getLocation().getBlock().setType(Material.AIR);
+
         if (p.getGameMode() != GameMode.CREATIVE && item != null) drop.getWorld().dropItemNaturally(drop, item);
         drop.getWorld().playSound(drop, Sound.BLOCK_WOOD_BREAK, 1f, 1f);
     }

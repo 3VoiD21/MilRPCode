@@ -5,24 +5,21 @@ import com.milrp.managers.ItemManager;
 import org.bukkit.*;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.ItemDisplay;
-import org.bukkit.entity.Interaction;
 import org.bukkit.entity.Player;
-import org.bukkit.inventory.EquipmentSlot;
+import org.bukkit.util.Transformation;
+import org.bukkit.util.Vector;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
-import io.papermc.paper.event.player.PrePlayerAttackEntityEvent;
 import org.bukkit.event.block.BlockPlaceEvent;
 import org.bukkit.event.player.PlayerInteractEntityEvent;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.persistence.PersistentDataType;
+import org.bukkit.entity.HumanEntity;
 
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
-import java.util.UUID;
 
 public class BlockListener implements Listener {
 
@@ -36,14 +33,14 @@ public class BlockListener implements Listener {
 
     @EventHandler(ignoreCancelled = true)
     public void onPlace(BlockPlaceEvent e) {
-        ItemStack hand = e.getItemInHand();
-        if (!"BLOCK".equals(itemManager.getItemType(hand)) || 
-            !plugin.hasBlockId(hand)) return;
+        ItemStack current = e.getItemInHand();
+        String id = plugin.getBlockId(current);
+        if (id == null) return;
 
         e.setCancelled(true);
         Player p = e.getPlayer();
         EquipmentSlot slot = e.getHand();
-        
+
         if (!e.getBlockPlaced().getWorld().getNearbyEntities(
                 e.getBlockPlaced().getBoundingBox().expand(-0.1),
                 en -> en.getPersistentDataContainer().has(
@@ -53,28 +50,35 @@ public class BlockListener implements Listener {
                 en -> en.getPersistentDataContainer().has(
                         new NamespacedKey(plugin, "block_id"), PersistentDataType.STRING))
                 .isEmpty()) return;
-        
-        Location loc = e.getBlockPlaced().getLocation().add(0.5, 0, 0.5);
+
+        Location loc = e.getBlockPlaced().getLocation();
         loc.setYaw(Math.round(p.getLocation().getYaw() / 90f) * 90f);
 
         plugin.getServer().getScheduler().runTask(plugin, () -> {
-            ItemStack current = p.getInventory().getItem(slot);
-            if (!plugin.hasBlockId(current)) return;
+            current = p.getInventory().getItem(slot);
+            if (current == null || !plugin.hasBlockId(current)) return;
             byte[] original = current.asOne().serializeAsBytes();
             if (p.getGameMode() != GameMode.CREATIVE) current.setAmount(current.getAmount() - 1);
 
-            loc.getWorld().spawn(loc.clone().add(0, 0.5, 0), ItemDisplay.class, d -> {
-                d.setItemStack(itemManager.buildItem(plugin.getBlockId(current), 1));
+            Location barrierLoc = loc.clone().add(0.5, 0, 0.5);
+            barrierLoc.setType(e.getBlockPlaced().getType());
+            e.getBlockPlaced().setType(Material.BARRIER);
+
+            Location displayLoc = barrierLoc.clone().add(0.5, 0.5, 0.5);
+            displayLoc.setYaw(loc.getYaw());
+            displayLoc.setPitch(loc.getPitch());
+
+            ItemDisplay display = barrierLoc.getWorld().spawn(displayLoc, ItemDisplay.class, d -> {
+                d.setItemStack(itemManager.buildItem(id, 1));
+                d.setTransformation(new Transformation(
+                        new Vector(0, 0, 0),
+                        new Vector(0, 0, 0),
+                        new Vector(1.002f, 1.002f, 1.002f)
+                ));
                 d.getPersistentDataContainer().set(
                         new NamespacedKey(plugin, "item"), PersistentDataType.BYTE_ARRAY, original);
                 d.getPersistentDataContainer().set(
-                        new NamespacedKey(plugin, "block_id"), PersistentDataType.STRING, plugin.getBlockId(current));
-            });
-            loc.getWorld().spawn(loc, Interaction.class, i -> {
-                i.setInteractionWidth(1.0f);
-                i.setInteractionHeight(1.0f);
-                i.getPersistentDataContainer().set(
-                        new NamespacedKey(plugin, "block_id"), PersistentDataType.STRING, plugin.getBlockId(current));
+                        new NamespacedKey(plugin, "block_id"), PersistentDataType.STRING, id);
             });
         });
     }
@@ -98,65 +102,86 @@ public class BlockListener implements Listener {
     }
 
     @EventHandler
-    public void onPunch(PrePlayerAttackEntityEvent e) {
-        if (!(e.getAttacked() instanceof Interaction base)) return;
-        String id = base.getPersistentDataContainer().get(
-                new NamespacedKey(plugin, "block_id"), PersistentDataType.STRING);
-        if (id == null) return;
-        e.setCancelled(true);
+    public void onBlockInteract(org.bukkit.event.player.PlayerInteractEvent e) {
+        if (e.getHand() != EquipmentSlot.HAND) return;
         Player p = e.getPlayer();
-        if (p.getGameMode() == GameMode.ADVENTURE || p.getGameMode() == GameMode.SPECTATOR) return;
+        Block block = e.getClickedBlock();
 
-        String hitKey = p.getUniqueId() + ":" + base.getUniqueId();
-        int count = plugin.getHits().merge(hitKey, 1, Integer::sum);
-        if (count == 1) plugin.getServer().getScheduler().runTaskLater(plugin, 
-                () -> plugin.getHits().remove(hitKey), 60L);
-        boolean creative = p.getGameMode() == GameMode.CREATIVE;
-        if (!creative && count < plugin.getConfig().getInt("blocks." + id + ".hits", 3)) {
-            p.playSound(base.getLocation(), Sound.BLOCK_WOOD_HIT, 1f, 1f);
-            return;
-        }
-        plugin.getHits().remove(hitKey);
-        plugin.breakFurniture(p, base, id);
-    }
+        if (block == null || block.getType() != Material.BARRIER) return;
 
-    private void breakFurniture(Player p, Interaction base, String id) {
-        var check = new org.bukkit.event.block.BlockBreakEvent(base.getLocation().getBlock(), p);
-        check.setDropItems(false);
-        if (!check.callEvent() || !base.isValid()) return;
+        String blockId = null;
+        ItemDisplay display = null;
 
-        Location drop = base.getLocation().add(0, 0.3, 0);
-        ItemStack item = itemManager.buildItem(id, 1);
-        ItemDisplay display = displayOf(base, id);
-        if (display != null) {
-            MilRPItems.Storage st = plugin.getOpenStorage().remove(display.getUniqueId());
-            if (st != null) {
-                plugin.saveStorage(st);
-                new ArrayList<>(st.inventory.getViewers()).forEach(org.bukkit.entity.HumanEntity::closeInventory);
-            }
-            var pdc = display.getPersistentDataContainer();
-            byte[] contents = pdc.get(new NamespacedKey(plugin, "contents"), PersistentDataType.BYTE_ARRAY);
-            if (contents != null) {
-                for (ItemStack content : ItemStack.deserializeItemsFromBytes(contents)) {
-                    if (content != null && !content.isEmpty()) drop.getWorld().dropItemNaturally(drop, content);
+        Location center = block.getLocation().add(0.5, 0.5, 0.5);
+        for (Entity en : block.getWorld().getNearbyEntities(center, 0.5, 0.5, 0.5)) {
+            if (en instanceof ItemDisplay d) {
+                String id = d.getPersistentDataContainer().get(
+                        new NamespacedKey(plugin, "block_id"), PersistentDataType.STRING);
+                if (id != null) {
+                    blockId = id;
+                    display = d;
+                    break;
                 }
             }
-            byte[] original = pdc.get(new NamespacedKey(plugin, "item"), PersistentDataType.BYTE_ARRAY);
-            if (original != null) item = ItemStack.deserializeBytes(original);
-            display.remove();
         }
-        base.remove();
+
+        if (blockId == null || display == null) return;
+
+        if (e.getAction().isRightClick()) {
+            e.setCancelled(true);
+            plugin.openMenu(p, display, blockId);
+            return;
+        }
+
+        if (e.getAction().isLeftClick()) {
+            e.setCancelled(true);
+            int hitsConfig = plugin.getConfig().getInt("blocks." + blockId + ".hits", 3);
+            boolean creative = p.getGameMode() == GameMode.CREATIVE;
+            int needed = creative ? 1 : hitsConfig;
+
+            String hitKey = p.getUniqueId() + ":" + block.getLocation().toString();
+            int currentHits = plugin.getHits().merge(hitKey, 1, Integer::sum);
+
+            if (currentHits >= needed) {
+                plugin.getHits().remove(hitKey);
+                plugin.breakFurniture(p, display, blockId);
+            } else {
+                p.playSound(block.getLocation(), Sound.BLOCK_WOOD_HIT, 1f, 1f);
+            }
+        }
+    }
+
+    private void breakFurniture(Player p, ItemDisplay display, String id) {
+        var check = new org.bukkit.event.block.BlockBreakEvent(display.getLocation().getBlock(), p);
+        check.setDropItems(false);
+        if (!check.callEvent() || !display.isValid()) return;
+
+        Location drop = display.getLocation().add(0, 0.3, 0);
+
+        Storage st = plugin.getOpenStorage().remove(display.getUniqueId());
+        if (st != null) {
+            plugin.saveStorage(st);
+            new ArrayList<>(st.inventory.getViewers()).forEach(HumanEntity::closeInventory);
+        }
+
+        var pdc = display.getPersistentDataContainer();
+        byte[] contents = pdc.get(new NamespacedKey(plugin, "contents"), PersistentDataType.BYTE_ARRAY);
+        if (contents != null) {
+            for (ItemStack content : ItemStack.deserializeItemsFromBytes(contents)) {
+                if (content != null && !content.isEmpty()) drop.getWorld().dropItemNaturally(drop, content);
+            }
+        }
+
+        ItemStack item = itemManager.buildItem(id, 1);
+        byte[] original = pdc.get(new NamespacedKey(plugin, "item"), PersistentDataType.BYTE_ARRAY);
+        if (original != null) item = ItemStack.deserializeBytes(original);
+
+        display.remove();
+        display.getLocation().getBlock().setType(Material.AIR);
+
         if (p.getGameMode() != GameMode.CREATIVE && item != null) {
             drop.getWorld().dropItemNaturally(drop, item);
         }
         drop.getWorld().playSound(drop, Sound.BLOCK_WOOD_BREAK, 1f, 1f);
-    }
-
-    private ItemDisplay displayOf(Entity base, String id) {
-        for (Entity en : base.getNearbyEntities(0.3, 1, 0.3)) {
-            if (en instanceof ItemDisplay d && id.equals(d.getPersistentDataContainer()
-                    .get(new NamespacedKey(plugin, "block_id"), PersistentDataType.STRING))) return d;
-        }
-        return null;
     }
 }
