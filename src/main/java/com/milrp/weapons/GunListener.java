@@ -107,8 +107,10 @@ public class GunListener implements Listener {
         if (cooldown > 0) {
             ItemMeta meta = item.getItemMeta();
             if (meta != null) {
-                meta.setCooldownGroup(new NamespacedKey(plugin, id));
-                meta.setCooldownSeconds((float) cooldown);
+                var component = meta.getUseCooldown();
+                component.setCooldownGroup(new NamespacedKey(plugin, id));
+                component.setCooldownSeconds((float) cooldown);
+                meta.setUseCooldown(component);
                 item.setItemMeta(meta);
             }
             p.setCooldown(item, (int) (cooldown * 20));
