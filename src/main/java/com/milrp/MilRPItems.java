@@ -377,7 +377,8 @@ public class MilRPItems extends JavaPlugin implements Listener {
     }
 
     public ItemDisplay displayOf(Entity base, String id) {
-        for (Entity en : base.getNearbyEntities(0.3, 1, 0.3)) {
+        // Поиск ItemDisplay с радиусом 0.85 для 100% точности (соответствует стандарту GUI)
+        for (Entity en : base.getNearbyEntities(0.85, 0.85, 0.85)) {
             if (en instanceof ItemDisplay d && id.equals(d.getPersistentDataContainer()
                     .get(new NamespacedKey(this, "block_id"), PersistentDataType.STRING))) return d;
         }

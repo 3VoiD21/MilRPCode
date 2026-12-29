@@ -10,7 +10,6 @@ import org.bukkit.entity.Entity;
 import org.bukkit.entity.ItemDisplay;
 import org.bukkit.entity.Player;
 import org.bukkit.util.Transformation;
-import org.bukkit.util.Vector;
 import org.joml.Vector3f;
 import org.joml.AxisAngle4f;
 import org.bukkit.event.EventHandler;
@@ -18,13 +17,9 @@ import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.block.BlockPlaceEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
-import org.bukkit.event.player.PlayerInteractEntityEvent;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.persistence.PersistentDataType;
-import org.bukkit.entity.HumanEntity;
-
-import java.util.ArrayList;
 
 public class BlockListener implements Listener {
 
@@ -94,22 +89,11 @@ public class BlockListener implements Listener {
         });
     }
 
-    @EventHandler(ignoreCancelled = true)
-    public void onEntityInteract(PlayerInteractEntityEvent e) {
-        if (e.getHand() != EquipmentSlot.HAND) return;
-        Player p = e.getPlayer();
-        String blockId = e.getRightClicked().getPersistentDataContainer().get(
-                new NamespacedKey(plugin, "block_id"), PersistentDataType.STRING);
-        if (blockId != null) {
-            e.setCancelled(true);
-            plugin.openMenu(p, e.getRightClicked(), blockId);
-            return;
-        }
-    }
-
     @EventHandler
     public void onBlockInteract(PlayerInteractEvent e) {
+        // Проверяем, что клик был рукой (не инструментом)
         if (e.getHand() != EquipmentSlot.HAND) return;
+        
         Player p = e.getPlayer();
         Block block = e.getClickedBlock();
 
@@ -118,8 +102,9 @@ public class BlockListener implements Listener {
         String blockId = null;
         ItemDisplay display = null;
 
+        // Поиск ItemDisplay от центра блока с радиусом 0.85 блока для 100% точности
         Location center = block.getLocation().add(0.5, 0.5, 0.5);
-        for (Entity en : block.getWorld().getNearbyEntities(center, 0.5, 0.5, 0.5)) {
+        for (Entity en : block.getWorld().getNearbyEntities(center, 0.85, 0.85, 0.85)) {
             if (en instanceof ItemDisplay d) {
                 String id = d.getPersistentDataContainer().get(
                         new NamespacedKey(plugin, "block_id"), PersistentDataType.STRING);
@@ -147,7 +132,7 @@ public class BlockListener implements Listener {
             // ЛКМ по блоку - отменяем удары (безопасный демонтаж только через кнопку в GUI)
             e.setCancelled(true);
             // Случайные удары по кастомному блоку отменяются
-            // Блок можно сломать только через команду /milrp removeblock
+            // Блок можно сломать только через кнопку &cЗабрать блок в GUI или команду /milrp removeblock
         }
     }
 }

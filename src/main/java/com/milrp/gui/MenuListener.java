@@ -22,18 +22,25 @@ public class MenuListener implements Listener {
 
     @EventHandler
     public void onGuiClick(InventoryClickEvent e) {
-        if (!(e.getView().getTopInventory().getHolder() instanceof com.milrp.MilRPItems.Menu menu)) {
-            // Проверяем хранилище
-            if (e.getView().getTopInventory().getHolder() instanceof com.milrp.MilRPItems.Storage st) {
-                String pickupBlock = e.getCurrentItem() != null ? 
-                    e.getCurrentItem().getItemMeta().getPersistentDataContainer()
-                        .get(new NamespacedKey(plugin, "pickup_block"), PersistentDataType.STRING) : null;
-                if (pickupBlock != null) {
-                    e.setCancelled(true);
+        // Проверяем кнопку демонтажа (&cЗабрать блок) в любом GUI структурного блока
+        if (e.getCurrentItem() != null) {
+            String pickupBlock = e.getCurrentItem().getItemMeta().getPersistentDataContainer()
+                .get(new NamespacedKey(plugin, "pickup_block"), PersistentDataType.STRING);
+            if (pickupBlock != null) {
+                e.setCancelled(true);
+                // Определяем тип инвентаря и извлекаем нужные данные
+                Inventory topInv = e.getView().getTopInventory();
+                if (topInv.getHolder() instanceof com.milrp.MilRPItems.Storage st) {
                     plugin.pickupBlock((Player) e.getWhoClicked(), st.display, pickupBlock);
-                    return;
+                } else if (topInv.getHolder() instanceof com.milrp.MilRPItems.Menu menu) {
+                    plugin.pickupBlock((Player) e.getWhoClicked(), menu.display, pickupBlock);
                 }
+                return;
             }
+        }
+        
+        if (!(e.getView().getTopInventory().getHolder() instanceof com.milrp.MilRPItems.Menu menu)) {
+            // Это не меню и не хранилище с кнопкой демонтажа
             return;
         }
         e.setCancelled(true); // в нашем меню нельзя ничего перекладывать
