@@ -5,11 +5,15 @@ import com.milrp.gui.MenuListener;
 import com.milrp.listeners.BlockListener;
 import com.milrp.listeners.ItemUseListener;
 import com.milrp.managers.ItemManager;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import org.bukkit.*;
 import org.bukkit.block.Block;
 import org.bukkit.entity.Entity;
+import org.bukkit.entity.HumanEntity;
 import org.bukkit.entity.ItemDisplay;
 import org.bukkit.entity.Interaction;
+import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
@@ -46,16 +50,16 @@ public class MilRPItems extends JavaPlugin implements Listener {
 
     // ===================== MENU CLASSES =====================
 
-    private static final class Menu implements InventoryHolder {
+    public static final class Menu implements InventoryHolder {
         private final String blockId;
         private Inventory inventory;
         private int page;
-        private Menu(String blockId) { this.blockId = blockId; }
+        public Menu(String blockId) { this.blockId = blockId; }
         @Override
         public Inventory getInventory() { return inventory; }
     }
 
-    private static final class Storage implements InventoryHolder {
+    public static final class Storage implements InventoryHolder {
         private ItemDisplay display;
         private Inventory inventory;
         @Override
@@ -442,7 +446,7 @@ public class MilRPItems extends JavaPlugin implements Listener {
         }
     }
 
-    private void setAimModel(ItemStack item, boolean aiming) {
+    public void setAimModel(ItemStack item, boolean aiming) {
         org.bukkit.configuration.ConfigurationSection w = weapon(item);
         if (w == null) return;
         String name = w.getString("model");
