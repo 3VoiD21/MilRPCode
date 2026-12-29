@@ -1,5 +1,6 @@
 package com.milrp;
 
+import net.kyori.adventure.key.Key;
 import com.milrp.commands.MilRPCommand;
 import com.milrp.data.GunData;
 import com.milrp.gui.MenuListener;
