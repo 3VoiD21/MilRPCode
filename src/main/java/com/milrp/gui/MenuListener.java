@@ -1,7 +1,7 @@
 package com.milrp.gui;
 
 import com.milrp.MilRPItems;
-import com.milrp.managers.ItemManager;
+import com.milrp.managers.ConfigManager;
 import org.bukkit.Sound;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
@@ -13,11 +13,11 @@ import org.bukkit.inventory.ItemStack;
 public class MenuListener implements Listener {
 
     private final MilRPItems plugin;
-    private final ItemManager itemManager;
+    private final ConfigManager configManager;
 
-    public MenuListener(MilRPItems plugin, ItemManager itemManager) {
+    public MenuListener(MilRPItems plugin, ConfigManager configManager) {
         this.plugin = plugin;
-        this.itemManager = itemManager;
+        this.configManager = configManager;
     }
 
     @EventHandler
@@ -34,23 +34,23 @@ public class MenuListener implements Listener {
                 plugin.getServer().getScheduler().runTask(plugin, () -> plugin.openCatalog(p, next));
                 return;
             }
-            String id = itemManager.getItemId(clicked);
-            if (id != null) plugin.give(p, itemManager.buildItem(id, e.isShiftClick() ? clicked.getMaxStackSize() : 1));
+            String id = configManager.getItemId(clicked);
+            if (id != null) plugin.give(p, configManager.buildItem(id, e.isShiftClick() ? clicked.getMaxStackSize() : 1));
             return;
         }
-        String itemId = itemManager.getItemId(clicked);
+        String itemId = configManager.getItemId(clicked);
         if (itemId == null) return;
 
-        String craft = itemManager.getCraftKey(clicked);
+        String craft = configManager.getCraftKey(clicked);
         if (craft == null) {
-            plugin.give(p, itemManager.buildItem(itemId, 1));
+            plugin.give(p, configManager.buildItem(itemId, 1));
             plugin.getServer().getScheduler().runTask(plugin, () -> p.closeInventory());
             return;
         }
         org.bukkit.configuration.ConfigurationSection c = plugin.getConfig()
                 .getConfigurationSection("blocks." + menu.blockId + ".crafts." + craft);
         if (c == null) return;
-        ItemStack result = itemManager.buildItem(c.getString("result"), c.getInt("result_amount", 1));
+        ItemStack result = configManager.buildItem(c.getString("result"), c.getInt("result_amount", 1));
         if (result == null) return;
         if (plugin.consume(p, c.getString("cost_item"), c.getInt("cost_amount", 1))) {
             plugin.give(p, result);
@@ -69,7 +69,7 @@ public class MenuListener implements Listener {
     @EventHandler
     public void onVanillaCraft(PrepareItemCraftEvent e) {
         for (ItemStack item : e.getInventory().getMatrix()) {
-            if (itemManager.getItemId(item) != null) {
+            if (configManager.getItemId(item) != null) {
                 e.getInventory().setResult(null);
                 return;
             }

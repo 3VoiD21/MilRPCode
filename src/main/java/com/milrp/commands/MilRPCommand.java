@@ -1,7 +1,7 @@
 package com.milrp.commands;
 
 import com.milrp.MilRPItems;
-import com.milrp.managers.ItemManager;
+import com.milrp.managers.ConfigManager;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Location;
 import org.bukkit.entity.Entity;
@@ -16,15 +16,15 @@ import java.util.List;
 public class MilRPCommand implements org.bukkit.command.CommandExecutor, org.bukkit.command.TabCompleter {
 
     private final MilRPItems plugin;
-    private final ItemManager itemManager;
+    private final ConfigManager configManager;
 
-    public MilRPCommand(MilRPItems plugin, ItemManager itemManager) {
+    public MilRPCommand(MilRPItems plugin, ConfigManager configManager) {
         this.plugin = plugin;
-        this.itemManager = itemManager;
+        this.configManager = configManager;
     }
 
     public Component color(String s) {
-        return itemManager.color(s);
+        return configManager.color(s);
     }
 
     @Override
@@ -40,7 +40,7 @@ public class MilRPCommand implements org.bukkit.command.CommandExecutor, org.buk
         }
 
         if (args.length == 1 && args[0].equalsIgnoreCase("reload")) {
-            plugin.reloadConfig();
+            configManager.reload();
             p.sendMessage(Component.text("Конфиг перезагружен."));
             return true;
         }
@@ -55,14 +55,14 @@ public class MilRPCommand implements org.bukkit.command.CommandExecutor, org.buk
                     return true;
                 }
             }
-            ItemStack item = itemManager.buildItem(args[1], 1);
+            ItemStack item = configManager.buildItem(args[1], 1);
             if (item == null) {
                 p.sendMessage(Component.text("Предмет не найден в config.yml"));
                 return true;
             }
             while (amount > 0) {
                 int part = Math.min(amount, item.getMaxStackSize());
-                give(p, itemManager.buildItem(args[1], part));
+                give(p, configManager.buildItem(args[1], part));
                 amount -= part;
             }
             p.sendMessage(Component.text("Выдано: " + args[1]));
@@ -97,9 +97,15 @@ public class MilRPCommand implements org.bukkit.command.CommandExecutor, org.buk
         if (args.length == 1) {
             options.addAll(Arrays.asList("menu", "give", "removeblock", "reload"));
         } else if (args.length == 2 && args[0].equalsIgnoreCase("give")) {
-            for (String section : Arrays.asList("items", "weapons", "blocks")) {
-                org.bukkit.configuration.ConfigurationSection sec = plugin.getConfig().getConfigurationSection(section);
-                if (sec != null) options.addAll(sec.getKeys(false));
+            // Загружаем ID из кэша вместо конфига
+            for (String id : configManager.getItemsCache().keySet()) {
+                options.add(id);
+            }
+            for (String id : configManager.getWeaponsCache().keySet()) {
+                options.add(id);
+            }
+            for (String id : configManager.getBlocksCache().keySet()) {
+                options.add(id);
             }
         }
         String typed = args[args.length - 1].toLowerCase();

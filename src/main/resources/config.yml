@@ -1,34 +1,64 @@
+# MilRPItems Configuration
+# Структура: items, weapons, melee, blocks
+
 items:
   ammo_545:
     material: IRON_NUGGET
     name: "&7Патроны 5.45x39"
     model: "milrp:ammo_545"
     type: ITEM
+    stack_size: 64
+    use:
+      actions:
+        - "[message] &eПатроны 5.45x39 получены!"
+        - "[sound] entity.item.pickup 0.5 1.0"
+
   doc_book:
     material: WRITABLE_BOOK
     name: "&fКнига"
     model: "milrp:doc_book"
     type: BOOK
+
   doc_folder:
     material: WRITABLE_BOOK
     name: "&fДеловая папка"
     model: "milrp:doc_folder"
     type: BOOK
+
   doc_stack:
     material: WRITABLE_BOOK
     name: "&fСтопка бумаг"
     model: "milrp:doc_stack"
     type: BOOK
+
   doc_report:
     material: WRITABLE_BOOK
     name: "&fБланк отчёта"
     model: "milrp:doc_report"
     type: BOOK
+
   doc_cert:
     material: WRITABLE_BOOK
     name: "&fСвидетельство"
     model: "milrp:doc_cert"
     type: BOOK
+
+melee:
+  tactical_knife:
+    material: IRON_SWORD
+    name: "&7Тактический нож"
+    model: "milrp:tactical_knife"
+    damage: 7.0
+    attack_speed: 1.6
+    on_hit_actions:
+      - "[effect] GLOWING:5:0"
+      - "[message] &cУдар ножом!"
+    launch_strength: 0.5
+    cooldown: 10
+    effects:
+      - "INVISIBILITY:30:0"
+    sound: "entity.player.attack.knockback"
+    particle: "SMOKE"
 
 blocks:
   docs_box:
@@ -36,6 +66,25 @@ blocks:
     model: "milrp:docs_box"
     action: "MENU"
     menu_items: ["doc_book", "doc_folder", "doc_stack", "doc_report", "doc_cert"]
+    rows: 3
+    gui_glyph: ""
+    hits: 3
+
+  tactical_box:
+    name: "&7Тактический ящик"
+    model: "milrp:tactical_box"
+    action: "STORAGE"
+    rows: 3
+    gui_glyph: "\uF801"
+    hits: 3
+
+  terminal:
+    name: "&aТерминал связи"
+    model: "milrp:terminal"
+    action: "MENU"
+    menu_items: ["doc_report", "doc_cert"]
+    rows: 2
+    hits: 1
 
 weapons:
   ak74:
@@ -57,3 +106,60 @@ weapons:
     shoot_sound: "entity.firework_rocket.blast"
     reload_sound: "block.iron_door.open"
     empty_sound: "block.lever.click"
+    bullet_speed: 1.5
+    bullet_gravity: false
+    bullet_model: "milrp:bullet_545"
+    on_hit_actions:
+      - "[particle] REDSTONE:10"
+      - "[sound] entity.player.hurt 1.0 1.0"
+
+  magpul_pdr:
+    material: IRON_HORSE_ARMOR
+    name: "&bMagpul PDR"
+    model: "milrp:magpul_pdr"
+    aim_model: "milrp:magpul_pdr_aim"
+    ammo_id: "ammo_556"
+    mag_size: 30
+    reload_time: 2.0
+    fire_rate: 2
+    damage: 5.5
+    headshot_multiplier: 2.0
+    range: 60.0
+    spread: 0.02
+    aim_spread: 0.003
+    recoil: 0.1
+    zoom_level: 3
+    shoot_sound: "entity.firework_rocket.large_blast"
+    reload_sound: "block.iron_door.close"
+    empty_sound: "block.lever.click"
+    bullet_speed: 1.8
+    bullet_gravity: false
+    bullet_model: "milrp:bullet_556"
+    on_hit_actions:
+      - "[particle] FLAME:5"
+      - "[sound] entity.player.hurt 0.8 1.2"
+
+  m9:
+    material: IRON_HORSE_ARMOR
+    name: "&fM9"
+    model: "milrp:m9"
+    aim_model: "milrp:m9_aim"
+    ammo_id: "ammo_9mm"
+    mag_size: 15
+    reload_time: 1.8
+    fire_rate: 4
+    damage: 6.0
+    headshot_multiplier: 1.5
+    range: 40.0
+    spread: 0.025
+    aim_spread: 0.008
+    recoil: 0.08
+    zoom_level: 1
+    shoot_sound: "entity.arrow.shoot"
+    reload_sound: "block.wood_button.click_on"
+    empty_sound: "block.stone_button.click_on"
+    bullet_speed: 1.2
+    bullet_gravity: false
+    bullet_model: "milrp:bullet_9mm"
+    on_hit_actions:
+      - "[particle] CRIT:15"
