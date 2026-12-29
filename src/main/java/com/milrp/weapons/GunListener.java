@@ -1,4 +1,4 @@
-package com.milrp.listeners;
+package com.milrp.weapons;
 
 import com.milrp.MilRPItems;
 import com.milrp.data.GunData;
@@ -12,13 +12,19 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.block.Action;
 import org.bukkit.event.entity.ProjectileLaunchEvent;
 import org.bukkit.event.player.*;
+import org.bukkit.component.CooldownComponent;
+import org.bukkit.component.DataComponentType;
+import org.bukkit.component.ItemComponent;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.scheduler.BukkitTask;
+import org.bukkit.util.Vector;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Random;
 import java.util.UUID;
 
 public class GunListener implements Listener {
@@ -45,7 +51,7 @@ public class GunListener implements Listener {
         int tick = Bukkit.getCurrentTick();
         Long last = lastShot.get(p.getUniqueId());
         if (last != null && tick - last < data.fireRate()) return;
-        lastShot.put(p.getUniqueId(), tick);
+        lastShot.put(p.getUniqueId(), (long) tick);
 
         int ammo = plugin.getMagAmmo(item);
         if (ammo <= 0) {
@@ -102,12 +108,12 @@ public class GunListener implements Listener {
         plugin.getUseCooldowns().put(p.getUniqueId() + ":" + id, System.currentTimeMillis() + (long) (cooldown * 1000));
 
         if (cooldown > 0) {
-            ItemMeta meta = item.getItemMeta();
-            var component = meta.getUseCooldown();
-            component.setCooldownGroup(new NamespacedKey(plugin, id));
-            component.setCooldownSeconds((float) cooldown);
-            meta.setUseCooldown(component);
-            item.setItemMeta(meta);
+            CooldownComponent component = new CooldownComponent(
+                new NamespacedKey(plugin, id),
+                (float) cooldown,
+                0
+            );
+            item.set(ItemComponent.COOLDOWN, component);
             p.setCooldown(item, (int) (cooldown * 20));
         }
 

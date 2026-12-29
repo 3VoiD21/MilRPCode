@@ -485,10 +485,11 @@ public class MilRPItems extends JavaPlugin implements Listener {
 
                 if (e.getHitEntity() instanceof LivingEntity target) {
                     if (e.getHitBlock() == null || e.getHitBlockFace() == null) {
-                        boolean headshot = e.getHitPosition().getY() >= target.getEyeLocation().getY() - 0.25;
+                        boolean headshot = snowball.getLocation().getY() >= target.getEyeLocation().getY() - 0.35;
                         if (headshot) damage *= headshotMult;
                         target.setNoDamageTicks(0);
-                        target.damage(damage, snowball.getShooter());
+                        Entity damager = snowball.getShooter() instanceof Entity ent ? ent : null;
+                        target.damage(damage, damager);
                     }
                 }
             }

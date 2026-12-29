@@ -402,7 +402,7 @@ public class ConfigManager {
         ItemMeta meta = item.getItemMeta();
         meta.displayName(color(data.name()));
         if (data.model() != null && !data.model().equals(Key.key(""))) {
-            meta.setItemModel(data.model());
+            meta.setItemModel(org.bukkit.NamespacedKey.fromString(data.model()));
         }
         meta.getPersistentDataContainer().set(idKey, PersistentDataType.STRING, data.id());
         meta.getPersistentDataContainer().set(typeKey, PersistentDataType.STRING, data.type());
@@ -415,7 +415,7 @@ public class ConfigManager {
         ItemMeta meta = item.getItemMeta();
         meta.displayName(color(data.name()));
         if (data.model() != null && !data.model().equals(Key.key(""))) {
-            meta.setItemModel(data.model());
+            meta.setItemModel(org.bukkit.NamespacedKey.fromString(data.model()));
         }
         meta.getPersistentDataContainer().set(idKey, PersistentDataType.STRING, data.id());
         meta.getPersistentDataContainer().set(typeKey, PersistentDataType.STRING, "WEAPON");

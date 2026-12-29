@@ -12,6 +12,8 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerDropItemEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerSwapHandItemsEvent;
+import org.bukkit.component.CooldownComponent;
+import org.bukkit.component.ItemComponent;
 import org.bukkit.GameMode;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
@@ -99,12 +101,12 @@ public class ItemUseListener implements Listener {
         int cooldown = actions.stream().mapToInt(ItemData.Action::cooldown).max().orElse(0);
         if (cooldown > 0) {
             plugin.getUseCooldowns().put(p.getUniqueId() + ":" + id, System.currentTimeMillis() + (long) (cooldown * 1000));
-            ItemMeta meta = item.getItemMeta();
-            var component = meta.getUseCooldown();
-            component.setCooldownGroup(new NamespacedKey(plugin, id));
-            component.setCooldownSeconds((float) cooldown);
-            meta.setUseCooldown(component);
-            item.setItemMeta(meta);
+            CooldownComponent component = new CooldownComponent(
+                new NamespacedKey(plugin, id),
+                (float) cooldown,
+                0
+            );
+            item.set(ItemComponent.COOLDOWN, component);
             p.setCooldown(item, (int) (cooldown * 20));
         }
 
