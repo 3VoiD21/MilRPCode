@@ -12,9 +12,6 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.block.Action;
 import org.bukkit.event.entity.ProjectileLaunchEvent;
 import org.bukkit.event.player.*;
-import org.bukkit.component.CooldownComponent;
-import org.bukkit.component.DataComponentType;
-import org.bukkit.component.ItemComponent;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
@@ -108,12 +105,12 @@ public class GunListener implements Listener {
         plugin.getUseCooldowns().put(p.getUniqueId() + ":" + id, System.currentTimeMillis() + (long) (cooldown * 1000));
 
         if (cooldown > 0) {
-            CooldownComponent component = new CooldownComponent(
-                new NamespacedKey(plugin, id),
-                (float) cooldown,
-                0
-            );
-            item.set(ItemComponent.COOLDOWN, component);
+            ItemMeta meta = item.getItemMeta();
+            if (meta != null) {
+                meta.setCooldownGroup(new NamespacedKey(plugin, id));
+                meta.setCooldownSeconds((float) cooldown);
+                item.setItemMeta(meta);
+            }
             p.setCooldown(item, (int) (cooldown * 20));
         }
 
