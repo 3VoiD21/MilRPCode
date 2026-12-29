@@ -67,15 +67,37 @@ public class GunListener implements Listener {
 
     private void shootBullet(Player p, GunData data) {
         Location eye = p.getEyeLocation();
-        double spread = data.spread();
-        if (p.isSneaking()) spread = data.aimSpread();
+        double spread = p.isSneaking() ? data.aimSpread() : data.spread();
 
         Random random = java.util.concurrent.ThreadLocalRandom.current();
-        Vector dir = eye.getDirection().add(new Vector(random.nextGaussian(), random.nextGaussian(), random.nextGaussian()).multiply(spread)).normalize();
+        Vector dir = eye.getDirection()
+                .add(new Vector(random.nextGaussian(), random.nextGaussian(), random.nextGaussian()).multiply(spread))
+                .normalize();
 
-        Snowball bullet = p.launchProjectile(Snowball.class, dir);
-        bullet.setGravity(false); // Отключаем гравитацию
-        bullet.setVelocity(bullet.getVelocity().multiply(data.bulletSpeed()));
+        Snowball bullet = p.launchProjectile(Snowball.class);
+        bullet.setGravity(false);
+
+        // Задаём скорость напрямую (максимум ~10.0, иначе сервер срежет)
+        double speed = Math.min(data.bulletSpeed(), 10.0);
+        Vector velocity = dir.clone().multiply(speed);
+        bullet.setVelocity(velocity);
+
+        // Убираем торможение от воздуха и удаляем пулю на максимальной дистанции
+        new org.bukkit.scheduler.BukkitRunnable() {
+            double traveled = 0;
+            final double step = velocity.length();
+
+            @Override
+            public void run() {
+                if (!bullet.isValid() || bullet.isDead() || traveled >= data.range()) {
+                    bullet.remove();
+                    this.cancel();
+                    return;
+                }
+                bullet.setVelocity(velocity);
+                traveled += step;
+            }
+        }.runTaskTimer(plugin, 1L, 1L);
 
         // Сохраняем данные снаряда
         bullet.getPersistentDataContainer().set(new NamespacedKey(plugin, "is_bullet"), PersistentDataType.INTEGER, 1);
@@ -158,13 +180,13 @@ public class GunListener implements Listener {
         Player p = e.getPlayer();
         if (p.getGameMode() == GameMode.SPECTATOR) return;
 
-        // Если перезаряжаемся и сменяем слот - отменяем перезарядку
+        // Повторное нажатие F отменяет перезарядку
         if (plugin.getReloads().containsKey(p.getUniqueId())) {
+            e.setCancelled(true);
             plugin.cancelReload(p, true);
             return;
         }
 
-        // Берем оружие из MainHand (событие срабатывает ДО обмена рук)
         ItemStack mainHand = p.getInventory().getItemInMainHand();
         if (!"WEAPON".equals(configManager.getItemType(mainHand))) return;
 
@@ -172,113 +194,97 @@ public class GunListener implements Listener {
         if (data == null) return;
 
         int magSize = data.magSize();
-        String ammoId = data.ammoId();
-        double reloadTime = data.reloadTime();
-
-        // Если магазин полный - отменяем
         if (plugin.getMagAmmo(mainHand) >= magSize) {
             e.setCancelled(true);
             return;
         }
 
-        // Если уже перезаряжается - отменяем
-        if (plugin.getReloads().containsKey(p.getUniqueId())) {
+        String ammoId = data.ammoId();
+        String weaponId = configManager.getItemId(mainHand);
+        int slot = p.getInventory().getHeldItemSlot();
+
+        // Проверяем, есть ли патроны в инвентаре до начала перезарядки
+        boolean hasAmmo = false;
+        for (ItemStack item : p.getInventory().getStorageContents()) {
+            if (item != null && java.util.Objects.equals(ammoId, configManager.getItemId(item))) {
+                hasAmmo = true;
+                break;
+            }
+        }
+        if (!hasAmmo) {
             e.setCancelled(true);
+            p.sendActionBar(plugin.color("&cНет патронов!"));
             return;
         }
 
-        // Запоминаем слот и отменяем обмен рук
-        int slot = p.getInventory().getHeldItemSlot();
         e.setCancelled(true);
-
-        // Запускаем задачу перезарядки
-        int finalMagSize = magSize;
-        String finalAmmoId = ammoId;
-        double finalReloadTime = reloadTime;
-        int finalSlot = slot;
-
-        plugin.getReloads().put(p.getUniqueId(), null); // Помечаем как начинающий перезарядку
+        long totalTicks = Math.max(1L, Math.round(data.reloadTime() * 20.0));
 
         BukkitTask task = new org.bukkit.scheduler.BukkitRunnable() {
+            long elapsed = 0;
+
             @Override
             public void run() {
-                try {
-                    if (!p.isOnline() || p.isDead()) {
-                        plugin.cancelReload(p, true);
-                        return;
-                    }
-
-                    // Проверяем, что игрок не сменил слот
-                    if (p.getInventory().getHeldItemSlot() != finalSlot) {
-                        plugin.cancelReload(p, true);
-                        return;
-                    }
-
-                    // Берем предмет напрямую из слота
-                    ItemStack gun = p.getInventory().getItem(finalSlot);
-                    if (gun == null || !configManager.getItemId(gun).equals(configManager.getItemId(mainHand))) {
-                        plugin.cancelReload(p, true);
-                        return;
-                    }
-
-                    // Если магазин полон - завершаем перезарядку
-                    int currentAmmo = plugin.getMagAmmo(gun);
-                    if (currentAmmo >= finalMagSize) {
-                        plugin.cancelReload(p, true);
-                        p.sendActionBar(plugin.color("&aПерезаряжено!"));
-                        return;
-                    }
-
-                    // Отображаем таймер
-                    p.sendActionBar(plugin.color("&eПерезарядка: " + String.format("%.1f", finalReloadTime) + " с"));
-
-                    // По истечении времени завершаем перезарядку
-                    plugin.getServer().getScheduler().runTask(plugin, () -> {
-                        String id = configManager.getItemId(gun);
-                        GunData weaponData = configManager.getGun(id);
-                        if (weaponData != null) {
-                            // Считаем реально доступные патроны в инвентаре
-                            int needed = finalMagSize - currentAmmo;
-                            int available = 0;
-                            for (ItemStack item : p.getInventory().getStorageContents()) {
-                                if (finalAmmoId.equals(configManager.getItemId(item))) {
-                                    available += item.getAmount();
-                                }
-                            }
-
-                            // Списываем реально доступные патроны
-                            int toConsume = Math.min(available, needed);
-                            if (toConsume > 0) {
-                                plugin.consume(p, finalAmmoId, toConsume);
-                            }
-
-                            // Записываем новое число патронов
-                            plugin.setMagAmmo(gun, currentAmmo + toConsume);
-
-                            // Обязательно обновляем предмет в слоте
-                            p.getInventory().setItem(finalSlot, gun);
-                            p.updateInventory();
-
-                            p.playSound(p.getLocation(), weaponData.reloadSound(), 1f, 1f);
-                            p.sendActionBar(plugin.color("&aПерезаряжено!"));
-                        }
-                    });
-                    this.cancel();
-                } catch (Exception ex) {
+                if (!p.isOnline() || p.isDead() || p.getInventory().getHeldItemSlot() != slot) {
                     plugin.cancelReload(p, true);
-                } finally {
-                    plugin.getReloads().remove(p.getUniqueId());
+                    this.cancel();
+                    return;
                 }
+
+                ItemStack gun = p.getInventory().getItem(slot);
+                if (gun == null || !java.util.Objects.equals(weaponId, configManager.getItemId(gun))) {
+                    plugin.cancelReload(p, true);
+                    this.cancel();
+                    return;
+                }
+
+                if (elapsed >= totalTicks) {
+                    int nowAmmo = plugin.getMagAmmo(gun);
+                    int needed = magSize - nowAmmo;
+                    int available = 0;
+
+                    for (ItemStack item : p.getInventory().getStorageContents()) {
+                        if (item != null && java.util.Objects.equals(ammoId, configManager.getItemId(item))) {
+                            available += item.getAmount();
+                        }
+                    }
+
+                    int toConsume = Math.min(available, needed);
+                    if (toConsume > 0) {
+                        plugin.consume(p, ammoId, toConsume);
+                        plugin.setMagAmmo(gun, nowAmmo + toConsume);
+                        p.getInventory().setItem(slot, gun);
+                        p.playSound(p.getLocation(), data.reloadSound(), 1f, 1f);
+                        p.sendActionBar(plugin.color("&aПерезаряжено!"));
+                    } else {
+                        p.sendActionBar(plugin.color("&cНет патронов!"));
+                    }
+
+                    plugin.getReloads().remove(p.getUniqueId());
+                    this.cancel();
+                    return;
+                }
+
+                double left = (totalTicks - elapsed) / 20.0;
+                p.sendActionBar(plugin.color("&eПерезарядка: " + String.format("%.1f", left) + " с"));
+                elapsed += 2L;
             }
-        }.runTaskTimer(plugin, 0L, 4L); // Каждые 4 тика (1/5 секунды)
+        }.runTaskTimer(plugin, 0L, 2L);
 
         plugin.getReloads().put(p.getUniqueId(), task);
     }
 
     @EventHandler
-    public void onSlotChange(InventoryClickEvent e) {
-        // Отменяем перезарядку при смене слота в руке
-        Player p = (Player) e.getWhoClicked();
+    public void onItemHeld(PlayerItemHeldEvent e) {
+        Player p = e.getPlayer();
+        if (plugin.getReloads().containsKey(p.getUniqueId())) {
+            plugin.cancelReload(p, true);
+        }
+    }
+
+    @EventHandler
+    public void onDrop(PlayerDropItemEvent e) {
+        Player p = e.getPlayer();
         if (plugin.getReloads().containsKey(p.getUniqueId())) {
             plugin.cancelReload(p, true);
         }
