@@ -7,6 +7,7 @@ import org.bukkit.entity.Entity;
 import org.bukkit.entity.ItemDisplay;
 import org.bukkit.entity.Interaction;
 import org.bukkit.entity.Player;
+import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
@@ -41,7 +42,7 @@ public class BlockListener implements Listener {
 
         e.setCancelled(true);
         Player p = e.getPlayer();
-        org.bukkit.EquipmentSlot slot = e.getHand();
+        EquipmentSlot slot = e.getHand();
         
         if (!e.getBlockPlaced().getWorld().getNearbyEntities(
                 e.getBlockPlaced().getBoundingBox().expand(-0.1),

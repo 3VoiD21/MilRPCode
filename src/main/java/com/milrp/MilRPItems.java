@@ -23,6 +23,8 @@ import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.event.inventory.*;
 import org.bukkit.event.player.*;
 import org.bukkit.inventory.*;
+import org.bukkit.inventory.meta.ItemMeta;
+import org.bukkit.inventory.meta.BookMeta;
 import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.potion.PotionEffect;
@@ -51,17 +53,17 @@ public class MilRPItems extends JavaPlugin implements Listener {
     // ===================== MENU CLASSES =====================
 
     public static final class Menu implements InventoryHolder {
-        private final String blockId;
-        private Inventory inventory;
-        private int page;
+        public final String blockId;
+        public Inventory inventory;
+        public int page;
         public Menu(String blockId) { this.blockId = blockId; }
         @Override
         public Inventory getInventory() { return inventory; }
     }
 
     public static final class Storage implements InventoryHolder {
-        private ItemDisplay display;
-        private Inventory inventory;
+        public ItemDisplay display;
+        public Inventory inventory;
         @Override
         public Inventory getInventory() { return inventory; }
     }
