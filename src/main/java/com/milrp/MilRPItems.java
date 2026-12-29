@@ -15,6 +15,12 @@ import org.bukkit.inventory.meta.*;
 import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.jetbrains.annotations.NotNull;
+import org.bukkit.event.entity.PlayerDeathEvent;
+import org.bukkit.potion.PotionEffect;
+import org.bukkit.potion.PotionEffectType;
+import org.bukkit.scheduler.BukkitTask;
+import org.bukkit.util.RayTraceResult;
+import org.bukkit.util.Vector;
 
 import java.util.*;
 
@@ -39,6 +45,7 @@ public class MilRPItems extends JavaPlugin implements Listener {
         blockIdKey = new NamespacedKey(this, "block_id");
         craftKey = new NamespacedKey(this, "craft_key");
         getServer().getPluginManager().registerEvents(this, this);
+        getServer().getScheduler().runTaskTimer(this, this::updateAim, 1L, 2L);
         Objects.requireNonNull(getCommand("milrp")).setExecutor(this);
     }
 
@@ -58,6 +65,9 @@ public class MilRPItems extends JavaPlugin implements Listener {
         if ((sec = getConfig().getConfigurationSection("items." + id)) != null) {
             type = sec.getString("type", "ITEM");
             material = Material.matchMaterial(sec.getString("material", "PAPER"));
+        } else if ((sec = getConfig().getConfigurationSection("weapons." + id)) != null) {
+            type = "WEAPON";
+            material = Material.matchMaterial(sec.getString("material", "IRON_HORSE_ARMOR"));
         } else if ((sec = getConfig().getConfigurationSection("blocks." + id)) != null) {
             type = "BLOCK";
             material = Material.BARRIER;
@@ -73,6 +83,9 @@ public class MilRPItems extends JavaPlugin implements Listener {
         if (model != null) meta.setItemModel(NamespacedKey.fromString(model));
         meta.getPersistentDataContainer().set(idKey, PersistentDataType.STRING, id);
         meta.getPersistentDataContainer().set(typeKey, PersistentDataType.STRING, type);
+        if (type.equals("WEAPON")) {
+            meta.getPersistentDataContainer().set(key("mag_ammo"), PersistentDataType.INTEGER, sec.getInt("mag_size", 30));
+        }
         item.setItemMeta(meta);
         return item;
     }
@@ -86,6 +99,32 @@ public class MilRPItems extends JavaPlugin implements Listener {
         if (item == null) return;
         p.getInventory().addItem(item).values()
                 .forEach(rest -> p.getWorld().dropItemNaturally(p.getLocation(), rest));
+    }
+
+    @Override
+    public List<String> onTabComplete(@NotNull CommandSender sender, @NotNull Command cmd, @NotNull String label, String[] args) {
+        List<String> options = new ArrayList<>();
+        if (args.length == 1) {
+            options.addAll(List.of("menu", "give", "removeblock", "reload"));
+        } else if (args.length == 2 && args[0].equalsIgnoreCase("give")) {
+            for (String section : List.of("items", "weapons", "blocks")) {
+                ConfigurationSection sec = getConfig().getConfigurationSection(section);
+                if (sec != null) options.addAll(sec.getKeys(false));
+            }
+        }
+        String typed = args[args.length - 1].toLowerCase();
+        return options.stream().filter(o -> o.toLowerCase().startsWith(typed)).toList();
+    }
+
+    @EventHandler
+    public void onQuit(PlayerQuitEvent e) {
+        cancelReload(e.getPlayer(), false);
+        lastShot.remove(e.getPlayer().getUniqueId());
+        for (ItemStack it : e.getPlayer().getInventory().getContents()) setAimModel(it, false);
+        String prefix = e.getPlayer().getUniqueId() + ":";
+        hits.keySet().removeIf(k -> k.startsWith(prefix));
+        long now = System.currentTimeMillis();
+        useCooldowns.values().removeIf(end -> end <= now);
     }
 
     @Override
@@ -184,11 +223,16 @@ public class MilRPItems extends JavaPlugin implements Listener {
             openMenu(p, e.getRightClicked(), blockId);
             return;
         }
+        ItemStack gun = p.getInventory().getItemInMainHand();
+        if ("WEAPON".equals(data(gun, typeKey))) {
+            e.setCancelled(true);
+            shoot(p, gun);
+        }
     }
 
     private void openCatalog(Player p, int page) {
         List<String> ids = new ArrayList<>();
-        for (String section : List.of("items", "blocks")) {
+        for (String section : List.of("items", "weapons", "blocks")) {
             ConfigurationSection sec = getConfig().getConfigurationSection(section);
             if (sec != null) ids.addAll(sec.getKeys(false));
         }
@@ -227,6 +271,11 @@ public class MilRPItems extends JavaPlugin implements Listener {
 
     @Override
     public void onDisable() {
+        reloads.values().forEach(BukkitTask::cancel);
+        reloads.clear();
+        for (Player pl : getServer().getOnlinePlayers()) {
+            for (ItemStack it : pl.getInventory().getContents()) setAimModel(it, false);
+        }
         for (Storage st : new ArrayList<>(open.values())) {
             save(st);
             new ArrayList<>(st.inventory.getViewers()).forEach(HumanEntity::closeInventory);
@@ -574,5 +623,212 @@ public class MilRPItems extends JavaPlugin implements Listener {
         updated.getPersistentDataContainer().set(idKey, PersistentDataType.STRING, id);
         updated.getPersistentDataContainer().set(typeKey, PersistentDataType.STRING, "BOOK");
         e.setNewBookMeta(updated);
+    }
+
+    // ===================== ОРУЖИЕ =====================
+
+    private final Map<UUID, Integer> lastShot = new HashMap<>();
+    private final Map<UUID, BukkitTask> reloads = new HashMap<>();
+
+    private ConfigurationSection weapon(ItemStack item) {
+        if (!"WEAPON".equals(data(item, typeKey))) return null;
+        return getConfig().getConfigurationSection("weapons." + data(item, idKey));
+    }
+
+    private int magazine(ItemStack item) {
+        return item.getItemMeta().getPersistentDataContainer()
+                .getOrDefault(key("mag_ammo"), PersistentDataType.INTEGER, 0);
+    }
+
+    private void setMagazine(ItemStack item, int value) {
+        ItemMeta meta = item.getItemMeta();
+        meta.getPersistentDataContainer().set(key("mag_ammo"), PersistentDataType.INTEGER, value);
+        item.setItemMeta(meta);
+    }
+
+    @EventHandler
+    public void onShootClick(PlayerInteractEvent e) {
+        if (e.getHand() != EquipmentSlot.HAND || !e.getAction().isRightClick()) return;
+        ItemStack item = e.getItem();
+        if (!"WEAPON".equals(data(item, typeKey))) return;
+        e.setCancelled(true);
+        shoot(e.getPlayer(), item);
+    }
+
+    private void shoot(Player p, ItemStack item) {
+        ConfigurationSection w = weapon(item);
+        if (w == null || reloads.containsKey(p.getUniqueId()) || p.getGameMode() == GameMode.SPECTATOR) return;
+        int tick = Bukkit.getCurrentTick();
+        Integer last = lastShot.get(p.getUniqueId());
+        if (last != null && tick - last < w.getInt("fire_rate", 3)) return;
+        lastShot.put(p.getUniqueId(), tick);
+
+        int ammo = magazine(item);
+        if (ammo <= 0) {
+            p.playSound(p.getLocation(), w.getString("empty_sound", "block.lever.click"), 1f, 1f);
+            p.sendActionBar(color("&cМагазин пуст! Нажмите F для перезарядки"));
+            return;
+        }
+        setMagazine(item, ammo - 1);
+        p.sendActionBar(color("&eПатроны: " + (ammo - 1) + "/" + w.getInt("mag_size", 30)));
+
+        Location eye = p.getEyeLocation();
+        double spread = w.getDouble(p.isSneaking() ? "aim_spread" : "spread", 0.02);
+        Random random = java.util.concurrent.ThreadLocalRandom.current();
+        Vector dir = eye.getDirection().add(new Vector(random.nextGaussian(), random.nextGaussian(),
+                random.nextGaussian()).multiply(spread)).normalize();
+        double range = w.getDouble("range", 80);
+        p.getWorld().playSound(eye, w.getString("shoot_sound", "entity.firework_rocket.blast"), 2f, 1f);
+
+        RayTraceResult hit = p.getWorld().rayTrace(eye, dir, range, FluidCollisionMode.NEVER, true, 0.1,
+                en -> en instanceof LivingEntity && !en.equals(p)
+                        && !(en instanceof Player other && other.getGameMode() == GameMode.SPECTATOR));
+        double distance = hit == null ? range : hit.getHitPosition().distance(eye.toVector());
+        for (double d = 1.5; d < distance; d += 1.5) {
+            p.getWorld().spawnParticle(Particle.CRIT, eye.clone().add(dir.clone().multiply(d)), 1, 0, 0, 0, 0);
+        }
+        if (hit != null && hit.getHitEntity() instanceof LivingEntity target) {
+            double damage = w.getDouble("damage", 6.5);
+            if (hit.getHitPosition().getY() >= target.getEyeLocation().getY() - 0.25) {
+                damage *= w.getDouble("headshot_multiplier", 1.8);
+                p.playSound(p.getLocation(), "entity.player.attack.crit", 1f, 1f);
+            }
+            target.setNoDamageTicks(0);
+            target.damage(damage, p);
+        }
+
+        double recoil = w.getDouble("recoil", 0.15);
+        if (recoil > 0) {
+            Vector back = p.getLocation().getDirection().setY(0);
+            if (back.lengthSquared() > 0.001) {
+                p.setVelocity(p.getVelocity().add(back.normalize().multiply(-recoil)));
+            }
+            Location look = p.getLocation();
+            p.setRotation(look.getYaw(), (float) Math.max(-90, look.getPitch() - recoil * 10));
+        }
+    }
+
+    @EventHandler
+    public void onReloadKey(PlayerSwapHandItemsEvent e) {
+        Player p = e.getPlayer();
+        if (reloads.containsKey(p.getUniqueId())) {
+            e.setCancelled(true);
+            return;
+        }
+        ItemStack item = p.getInventory().getItemInMainHand();
+        ConfigurationSection w = weapon(item);
+        if (w == null) return;
+        e.setCancelled(true);
+
+        String weaponId = data(item, idKey);
+        String ammoId = w.getString("ammo_id", "");
+        int size = w.getInt("mag_size", 30);
+        if (magazine(item) >= size) {
+            p.sendActionBar(color("&aМагазин полный"));
+            return;
+        }
+        if (count(p, ammoId) <= 0) {
+            p.sendActionBar(color("&cНет патронов"));
+            return;
+        }
+        int slot = p.getInventory().getHeldItemSlot();
+        int total = Math.max(1, (int) Math.round(w.getDouble("reload_time", 2.5) * 20));
+        int[] passed = {0};
+        p.playSound(p.getLocation(), w.getString("reload_sound", "block.iron_door.open"), 1f, 1f);
+
+        reloads.put(p.getUniqueId(), getServer().getScheduler().runTaskTimer(this, () -> {
+            ItemStack held = p.getInventory().getItemInMainHand();
+            if (p.isDead() || p.getInventory().getHeldItemSlot() != slot
+                    || !weaponId.equals(data(held, idKey))) {
+                cancelReload(p, true);
+                return;
+            }
+            if (passed[0] < total) {
+                p.sendActionBar(color("&eПерезарядка... " + (passed[0] * 100 / total) + "%"));
+                passed[0]++;
+                return;
+            }
+            int current = magazine(held);
+            int needed = Math.min(size - current, count(p, ammoId));
+            if (needed > 0 && consume(p, ammoId, needed)) {
+                setMagazine(held, current + needed);
+                p.sendActionBar(color("&eПатроны: " + (current + needed) + "/" + size));
+            }
+            cancelReload(p, false);
+        }, 0L, 1L));
+    }
+
+    private int count(Player p, String id) {
+        int found = 0;
+        for (ItemStack item : p.getInventory().getStorageContents()) {
+            if (id.equals(data(item, idKey))) found += item.getAmount();
+        }
+        return found;
+    }
+
+    private void cancelReload(Player p, boolean notify) {
+        BukkitTask task = reloads.remove(p.getUniqueId());
+        if (task == null) return;
+        task.cancel();
+        if (notify) p.sendActionBar(color("&cПерезарядка отменена"));
+    }
+
+    @EventHandler(priority = EventPriority.LOWEST)
+    public void onReloadDrop(PlayerDropItemEvent e) {
+        if (reloads.containsKey(e.getPlayer().getUniqueId())) {
+            e.setCancelled(true);
+            return;
+        }
+        ItemStack dropped = e.getItemDrop().getItemStack();
+        setAimModel(dropped, false);
+        e.getItemDrop().setItemStack(dropped);
+    }
+
+    @EventHandler(priority = EventPriority.LOWEST)
+    public void onReloadClick(InventoryClickEvent e) {
+        if (reloads.containsKey(e.getWhoClicked().getUniqueId())) e.setCancelled(true);
+    }
+
+    @EventHandler(priority = EventPriority.LOWEST)
+    public void onReloadDrag(InventoryDragEvent e) {
+        if (reloads.containsKey(e.getWhoClicked().getUniqueId())) e.setCancelled(true);
+    }
+
+    @EventHandler
+    public void onGunnerDeath(PlayerDeathEvent e) {
+        cancelReload(e.getPlayer(), false);
+        e.getDrops().forEach(it -> setAimModel(it, false));
+        for (ItemStack it : e.getPlayer().getInventory().getContents()) setAimModel(it, false);
+    }
+
+    // Замедление короткое и постоянно обновляется, поэтому само пропадает и не залипает
+    private void updateAim() {
+        for (Player p : getServer().getOnlinePlayers()) {
+            int heldSlot = p.getInventory().getHeldItemSlot();
+            for (int i = 0; i < p.getInventory().getSize(); i++) {
+                ItemStack item = p.getInventory().getItem(i);
+                ConfigurationSection w = weapon(item);
+                if (w == null) continue;
+                boolean aiming = i == heldSlot && p.isSneaking() && !reloads.containsKey(p.getUniqueId());
+                setAimModel(item, aiming);
+                int zoom = w.getInt("zoom_level", 2);
+                if (aiming && zoom > 0) {
+                    p.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, 10, zoom - 1, false, false, false));
+                }
+            }
+        }
+    }
+
+    private void setAimModel(ItemStack item, boolean aiming) {
+        ConfigurationSection w = weapon(item);
+        if (w == null) return;
+        String name = w.getString("model");
+        if (aiming) name = w.getString("aim_model", name);
+        if (name == null) return;
+        NamespacedKey model = NamespacedKey.fromString(name);
+        ItemMeta meta = item.getItemMeta();
+        if (model == null || model.equals(meta.getItemModel())) return;
+        meta.setItemModel(model);
+        item.setItemMeta(meta);
     }
 }
