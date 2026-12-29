@@ -58,22 +58,28 @@ public class BlockListener implements Listener {
         Location loc = e.getBlockPlaced().getLocation();
         loc.setYaw(Math.round(p.getLocation().getYaw() / 90f) * 90f);
 
-        plugin.getServer().getScheduler().runTask(plugin, () -> {
-            current = p.getInventory().getItem(slot);
-            if (current == null || !plugin.hasBlockId(current)) return;
-            byte[] original = current.asOne().serializeAsBytes();
-            if (p.getGameMode() != GameMode.CREATIVE) current.setAmount(current.getAmount() - 1);
+        final ItemStack currentItem = current;
+        final String finalId = id;
+        final Location finalLoc = loc;
+        final Player finalPlayer = p;
+        final EquipmentSlot finalSlot = slot;
 
-            Location barrierLoc = loc.clone().add(0.5, 0, 0.5);
+        plugin.getServer().getScheduler().runTask(plugin, () -> {
+            ItemStack itemInHand = finalPlayer.getInventory().getItem(finalSlot);
+            if (itemInHand == null || !plugin.hasBlockId(itemInHand)) return;
+            byte[] original = itemInHand.asOne().serializeAsBytes();
+            if (finalPlayer.getGameMode() != GameMode.CREATIVE) itemInHand.setAmount(itemInHand.getAmount() - 1);
+
+            Location barrierLoc = finalLoc.clone().add(0.5, 0, 0.5);
             barrierLoc.getBlock().setType(e.getBlockPlaced().getType());
             e.getBlockPlaced().setType(Material.BARRIER);
 
             Location displayLoc = barrierLoc.clone().add(0.5, 0.5, 0.5);
-            displayLoc.setYaw(loc.getYaw());
-            displayLoc.setPitch(loc.getPitch());
+            displayLoc.setYaw(finalLoc.getYaw());
+            displayLoc.setPitch(finalLoc.getPitch());
 
             ItemDisplay display = barrierLoc.getWorld().spawn(displayLoc, ItemDisplay.class, d -> {
-                d.setItemStack(itemManager.buildItem(id, 1));
+                d.setItemStack(itemManager.buildItem(finalId, 1));
                 d.setTransformation(new Transformation(
                         new Vector3f(0, 0, 0),
                         new AxisAngle4f(0, 0, 0, 1),
@@ -83,7 +89,7 @@ public class BlockListener implements Listener {
                 d.getPersistentDataContainer().set(
                         new NamespacedKey(plugin, "item"), PersistentDataType.BYTE_ARRAY, original);
                 d.getPersistentDataContainer().set(
-                        new NamespacedKey(plugin, "block_id"), PersistentDataType.STRING, id);
+                        new NamespacedKey(plugin, "block_id"), PersistentDataType.STRING, finalId);
             });
         });
     }
