@@ -22,7 +22,20 @@ public class MenuListener implements Listener {
 
     @EventHandler
     public void onGuiClick(InventoryClickEvent e) {
-        if (!(e.getView().getTopInventory().getHolder() instanceof com.milrp.MilRPItems.Menu menu)) return;
+        if (!(e.getView().getTopInventory().getHolder() instanceof com.milrp.MilRPItems.Menu menu)) {
+            // Проверяем хранилище
+            if (e.getView().getTopInventory().getHolder() instanceof com.milrp.MilRPItems.Storage st) {
+                String pickupBlock = e.getCurrentItem() != null ? 
+                    e.getCurrentItem().getItemMeta().getPersistentDataContainer()
+                        .get(new NamespacedKey(plugin, "pickup_block"), PersistentDataType.STRING) : null;
+                if (pickupBlock != null) {
+                    e.setCancelled(true);
+                    plugin.pickupBlock((Player) e.getWhoClicked(), st.display, pickupBlock);
+                    return;
+                }
+            }
+            return;
+        }
         e.setCancelled(true); // в нашем меню нельзя ничего перекладывать
         if (e.getClickedInventory() != e.getView().getTopInventory()) return;
         if (!(e.getWhoClicked() instanceof org.bukkit.entity.Player p)) return;

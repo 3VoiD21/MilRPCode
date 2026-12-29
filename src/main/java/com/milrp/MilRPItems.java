@@ -60,9 +60,15 @@ public class MilRPItems extends JavaPlugin implements Listener {
 
     public static final class Menu implements InventoryHolder {
         public final String blockId;
+        public final ItemDisplay display;
+        public final String pickupBlockId;
         public Inventory inventory;
         public int page;
-        public Menu(String blockId) { this.blockId = blockId; }
+        public Menu(String blockId, ItemDisplay display, String pickupBlockId) {
+            this.blockId = blockId;
+            this.display = display;
+            this.pickupBlockId = pickupBlockId;
+        }
         @Override
         public Inventory getInventory() { return inventory; }
     }
@@ -164,25 +170,6 @@ public class MilRPItems extends JavaPlugin implements Listener {
     }
 
     // ===================== WEAPON MECHANICS =====================
-
-    private int magazine(ItemStack item) {
-        return item.getItemMeta().getPersistentDataContainer()
-                .getOrDefault(new NamespacedKey(this, "mag_ammo"), PersistentDataType.INTEGER, 0);
-    }
-
-    private void setMagazine(ItemStack item, int value) {
-        ItemMeta meta = item.getItemMeta();
-        meta.getPersistentDataContainer().set(new NamespacedKey(this, "mag_ammo"), PersistentDataType.INTEGER, value);
-        item.setItemMeta(meta);
-    }
-
-    public void shoot(Player p, ItemStack item) {
-        gunListener.handleShoot(p, item);
-    }
-
-    public void activate(Player p, ItemStack item, String id, org.bukkit.configuration.ConfigurationSection use) {
-        gunListener.handleActivate(p, item, id, use);
-    }
 
     public void cancelReload(Player p, boolean notify) {
         BukkitTask task = reloads.remove(p.getUniqueId());
@@ -302,7 +289,9 @@ public class MilRPItems extends JavaPlugin implements Listener {
             openStorage(p, base, blockId, sec);
             return;
         }
-        Menu menu = new Menu(blockId);
+        
+        ItemDisplay display = displayOf(base, blockId);
+        Menu menu = new Menu(blockId, display, blockId);
         Inventory inv = Bukkit.createInventory(menu, 9, color(sec.getString("name")));
         menu.inventory = inv;
 
@@ -328,6 +317,17 @@ public class MilRPItems extends JavaPlugin implements Listener {
                 }
             }
         }
+        
+        // Добавляем кнопку демонтажа в последний слот (слот 8 для 9-слотового меню)
+        if (display != null) {
+            ItemStack pickupButton = new ItemStack(Material.RED_DYE);
+            ItemMeta meta = pickupButton.getItemMeta();
+            meta.displayName(color("&cЗабрать блок"));
+            meta.getPersistentDataContainer().set(new NamespacedKey(this, "pickup_block"), PersistentDataType.STRING, blockId);
+            pickupButton.setItemMeta(meta);
+            inv.setItem(8, pickupButton);
+        }
+        
         p.openInventory(inv);
     }
 
@@ -361,6 +361,14 @@ public class MilRPItems extends JavaPlugin implements Listener {
             openStorage.put(display.getUniqueId(), st);
         }
         p.openInventory(st.inventory);
+        
+        // Добавляем кнопку демонтажа в последний слот
+        ItemStack pickupButton = new ItemStack(Material.RED_DYE);
+        ItemMeta meta = pickupButton.getItemMeta();
+        meta.displayName(color("&cЗабрать блок"));
+        meta.getPersistentDataContainer().set(new NamespacedKey(this, "pickup_block"), PersistentDataType.STRING, id);
+        pickupButton.setItemMeta(meta);
+        st.inventory.setItem(st.inventory.getSize() - 1, pickupButton);
     }
 
     public void saveStorage(Storage st) {
@@ -409,6 +417,69 @@ public class MilRPItems extends JavaPlugin implements Listener {
 
         if (p.getGameMode() != GameMode.CREATIVE && item != null) drop.getWorld().dropItemNaturally(drop, item);
         drop.getWorld().playSound(drop, Sound.BLOCK_WOOD_BREAK, 1f, 1f);
+    }
+
+    public void pickupBlock(Player p, ItemDisplay display, String blockId) {
+        if (display == null || !display.isValid()) return;
+        if (blockId == null) return;
+
+        // Проверяем, что это хранилище и оно пустое
+        Storage st = openStorage.remove(display.getUniqueId());
+        if (st != null) {
+            // Это хранилище - проверяем, что в нем нет предметов (кроме кнопки демонтажа)
+            boolean isEmpty = true;
+            for (ItemStack item : st.inventory.getContents()) {
+                if (item != null && !item.isEmpty()) {
+                    String pickupTag = item.getItemMeta().getPersistentDataContainer()
+                            .get(new NamespacedKey(this, "pickup_block"), PersistentDataType.STRING);
+                    if (pickupTag == null) {
+                        isEmpty = false;
+                        break;
+                    }
+                }
+            }
+            if (!isEmpty) {
+                p.sendMessage(color("&cСначала заберите все вещи изнутри!"));
+                st.inventory.open(p);
+                return;
+            }
+            saveStorage(st);
+            new ArrayList<>(st.inventory.getViewers()).forEach(HumanEntity::closeInventory);
+        }
+
+        // Проверяем свободный слот
+        if (p.getInventory().firstEmpty() == -1) {
+            p.sendMessage(color("&cОсвободите хотя бы один слот в инвентаре, чтобы забрать блок!"));
+            return;
+        }
+
+        Location loc = display.getLocation().getBlock().getLocation();
+        var check = new org.bukkit.event.block.BlockBreakEvent(display.getLocation().getBlock(), p);
+        check.setDropItems(false);
+        if (!check.callEvent() || !display.isValid()) return;
+
+        Location drop = loc.clone().add(0.5, 0.3, 0.5);
+        ItemStack item = configManager.buildItem(blockId, 1);
+
+        var pdc = display.getPersistentDataContainer();
+        byte[] contents = pdc.get(new NamespacedKey(this, "contents"), PersistentDataType.BYTE_ARRAY);
+        if (contents != null) {
+            for (ItemStack content : ItemStack.deserializeItemsFromBytes(contents)) {
+                if (content != null && !content.isEmpty()) drop.getWorld().dropItemNaturally(drop, content);
+            }
+        }
+
+        byte[] original = pdc.get(new NamespacedKey(this, "item"), PersistentDataType.BYTE_ARRAY);
+        if (original != null) item = ItemStack.deserializeBytes(original);
+
+        display.remove();
+        display.getLocation().getBlock().setType(Material.AIR);
+
+        if (p.getGameMode() != GameMode.CREATIVE && item != null) {
+            p.getInventory().addItem(item);
+        }
+        drop.getWorld().playSound(drop, Sound.ENTITY_ITEM_PICKUP, 0.5f, 1f);
+        p.closeInventory();
     }
 
     // ===================== EVENT HANDLERS =====================
@@ -460,6 +531,7 @@ public class MilRPItems extends JavaPlugin implements Listener {
 
     @EventHandler
     public void onGunnerDeath(PlayerDeathEvent e) {
+        reloads.remove(e.getPlayer().getUniqueId());
         cancelReload(e.getPlayer(), false);
         e.getDrops().forEach(it -> setAimModel(it, false));
         for (ItemStack it : e.getPlayer().getInventory().getContents()) setAimModel(it, false);

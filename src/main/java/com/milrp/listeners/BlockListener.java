@@ -144,21 +144,10 @@ public class BlockListener implements Listener {
         }
 
         if (e.getAction().isLeftClick()) {
-            // ЛКМ по блоку - засчитываем удары
+            // ЛКМ по блоку - отменяем удары (безопасный демонтаж только через кнопку в GUI)
             e.setCancelled(true);
-            int hitsConfig = data.hits();
-            boolean creative = p.getGameMode() == GameMode.CREATIVE;
-            int needed = creative ? 1 : hitsConfig;
-
-            String hitKey = p.getUniqueId() + ":" + block.getLocation().toString();
-            int currentHits = plugin.getHits().merge(hitKey, 1, Integer::sum);
-
-            if (currentHits >= needed) {
-                plugin.getHits().remove(hitKey);
-                plugin.breakFurniture(p, display, blockId);
-            } else {
-                p.playSound(block.getLocation(), Sound.BLOCK_WOOD_HIT, 1f, 1f);
-            }
+            // Случайные удары по кастомному блоку отменяются
+            // Блок можно сломать только через команду /milrp removeblock
         }
     }
 }
