@@ -91,6 +91,21 @@ public class BlockListener implements Listener {
     }
 
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = false)
+    public void onBlockItemUse(PlayerInteractEvent e) {
+        // ПКМ в воздухе предметом-блоком с action: MENU (например, «Тактический ящик») открывает его меню
+        if (e.getHand() != EquipmentSlot.HAND || e.getAction() != Action.RIGHT_CLICK_AIR) return;
+
+        String blockId = plugin.getBlockId(e.getItem());
+        if (blockId == null) return;
+
+        BlockData data = configManager.getBlock(blockId);
+        if (data == null || !"MENU".equals(data.action())) return;
+
+        e.setCancelled(true);
+        plugin.openItemMenu(e.getPlayer(), blockId);
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = false)
     public void onBlockInteract(PlayerInteractEvent e) {
         // Проверяем, что клик был рукой (не инструментом) и правый клик по блоку
         if (e.getHand() != EquipmentSlot.HAND || e.getAction() != Action.RIGHT_CLICK_BLOCK || e.getClickedBlock() == null) return;

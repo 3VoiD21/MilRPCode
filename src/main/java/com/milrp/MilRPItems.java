@@ -289,8 +289,21 @@ public class MilRPItems extends JavaPlugin implements Listener {
             openStorage(p, base, blockId, sec);
             return;
         }
-        
+
         ItemDisplay display = displayOf(base, blockId);
+        openMenu(p, sec, blockId, display);
+    }
+
+    /**
+     * Открывает меню блока без привязки к установленному блоку (например, по ПКМ предметом в руке).
+     */
+    public void openItemMenu(Player p, String blockId) {
+        org.bukkit.configuration.ConfigurationSection sec = getConfig().getConfigurationSection("blocks." + blockId);
+        if (sec == null || !"MENU".equals(sec.getString("action", "MENU"))) return;
+        openMenu(p, sec, blockId, null);
+    }
+
+    private void openMenu(Player p, org.bukkit.configuration.ConfigurationSection sec, String blockId, ItemDisplay display) {
         Menu menu = new Menu(blockId, display, blockId);
         Inventory inv = Bukkit.createInventory(menu, 9, color(sec.getString("name")));
         menu.inventory = inv;

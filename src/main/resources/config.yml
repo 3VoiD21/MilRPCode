@@ -13,6 +13,28 @@ items:
         - "[message] &eПатроны 5.45x39 получены!"
         - "[sound] entity.item.pickup 0.5 1.0"
 
+  ammo_556:
+    material: IRON_NUGGET
+    name: "&7Патроны 5.56x45"
+    model: "milrp:ammo_556"
+    type: ITEM
+    stack_size: 64
+    use:
+      actions:
+        - "[message] &eПатроны 5.56x45 получены!"
+        - "[sound] entity.item.pickup 0.5 1.0"
+
+  ammo_9mm:
+    material: IRON_NUGGET
+    name: "&7Патроны 9x19"
+    model: "milrp:ammo_9mm"
+    type: ITEM
+    stack_size: 64
+    use:
+      actions:
+        - "[message] &eПатроны 9x19 получены!"
+        - "[sound] entity.item.pickup 0.5 1.0"
+
   doc_book:
     material: WRITABLE_BOOK
     name: "&fКнига"
@@ -73,9 +95,8 @@ blocks:
   tactical_box:
     name: "&7Тактический ящик"
     model: "milrp:tactical_box"
-    action: "STORAGE"
-    rows: 3
-    gui_glyph: "\uF801"
+    action: "MENU"
+    menu_items: ["ammo_545", "ammo_556", "ammo_9mm"]
     hits: 3
 
   terminal:
@@ -94,7 +115,7 @@ weapons:
     aim_model: "milrp:ak74_aim"
     ammo_id: "ammo_545"
     mag_size: 30
-    reload_time: 2.5
+    reload_time: 4
     fire_rate: 3
     damage: 6.5
     headshot_multiplier: 1.8
@@ -120,7 +141,7 @@ weapons:
     aim_model: "milrp:magpul_pdr_aim"
     ammo_id: "ammo_556"
     mag_size: 30
-    reload_time: 2.0
+    reload_time: 4
     fire_rate: 2
     damage: 5.5
     headshot_multiplier: 2.0
@@ -146,7 +167,7 @@ weapons:
     aim_model: "milrp:m9_aim"
     ammo_id: "ammo_9mm"
     mag_size: 15
-    reload_time: 1.8
+    reload_time: 4
     fire_rate: 4
     damage: 6.0
     headshot_multiplier: 1.5
