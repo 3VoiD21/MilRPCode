@@ -30,10 +30,6 @@ public class ConfigManager {
     private final Map<String, MeleeData> meleeCache = new ConcurrentHashMap<>();
     private final Map<String, BlockData> blocksCache = new ConcurrentHashMap<>();
 
-    public ConfigManager(MilRPItems plugin) {
-        this.plugin = plugin;
-    }
-
     public Component color(String s) {
         return LegacyComponentSerializer.legacyAmpersand().deserialize(s == null ? "" : s);
     }
@@ -434,6 +430,12 @@ public class ConfigManager {
         return item;
     }
 
-    private final NamespacedKey idKey = new NamespacedKey(plugin, "item_id");
-    private final NamespacedKey typeKey = new NamespacedKey(plugin, "item_type");
+    private final NamespacedKey idKey;
+    private final NamespacedKey typeKey;
+
+    public ConfigManager(MilRPItems plugin) {
+        this.plugin = plugin;
+        this.idKey = new NamespacedKey(plugin, "item_id");
+        this.typeKey = new NamespacedKey(plugin, "item_type");
+    }
 }
