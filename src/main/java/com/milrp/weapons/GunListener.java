@@ -164,7 +164,8 @@ public class GunListener implements Listener {
             return;
         }
 
-        ItemStack mainHand = e.getOffHandItem();
+        // Берем оружие из MainHand (событие срабатывает ДО обмена рук)
+        ItemStack mainHand = p.getInventory().getItemInMainHand();
         if (!"WEAPON".equals(configManager.getItemType(mainHand))) return;
 
         GunData data = configManager.getGunByStack(mainHand);
@@ -186,37 +187,43 @@ public class GunListener implements Listener {
             return;
         }
 
-        // Проверяем достаточно ли патронов
-        int needed = magSize - plugin.getMagAmmo(mainHand);
-        if (!plugin.consume(p, ammoId, needed)) {
-            e.setCancelled(true);
-            return;
-        }
+        // Запоминаем слот и отменяем обмен рук
+        int slot = p.getInventory().getHeldItemSlot();
+        e.setCancelled(true);
 
         // Запускаем задачу перезарядки
-        int finalNeeded = needed;
-        String finalAmmoId = ammoId;
         int finalMagSize = magSize;
+        String finalAmmoId = ammoId;
         double finalReloadTime = reloadTime;
-        int startSlot = p.getInventory().getHeldItemSlot();
+        int finalSlot = slot;
+
+        plugin.getReloads().put(p.getUniqueId(), null); // Помечаем как начинающий перезарядку
+
         BukkitTask task = new org.bukkit.scheduler.BukkitRunnable() {
             @Override
             public void run() {
                 try {
-                    if (!p.isOnline() || p.isDead() || p.getInventory().getHeldItemSlot() != startSlot) {
+                    if (!p.isOnline() || p.isDead()) {
                         plugin.cancelReload(p, true);
                         return;
                     }
 
-                    ItemStack currentMainHand = p.getInventory().getItemInMainHand();
-                    if (!"WEAPON".equals(configManager.getItemType(currentMainHand)) ||
-                            !configManager.getItemId(currentMainHand).equals(configManager.getItemId(mainHand))) {
+                    // Проверяем, что игрок не сменил слот
+                    if (p.getInventory().getHeldItemSlot() != finalSlot) {
+                        plugin.cancelReload(p, true);
+                        return;
+                    }
+
+                    // Берем предмет напрямую из слота
+                    ItemStack gun = p.getInventory().getItem(finalSlot);
+                    if (gun == null || !configManager.getItemId(gun).equals(configManager.getItemId(mainHand))) {
                         plugin.cancelReload(p, true);
                         return;
                     }
 
                     // Если магазин полон - завершаем перезарядку
-                    if (plugin.getMagAmmo(currentMainHand) >= finalMagSize) {
+                    int currentAmmo = plugin.getMagAmmo(gun);
+                    if (currentAmmo >= finalMagSize) {
                         plugin.cancelReload(p, true);
                         p.sendActionBar(plugin.color("&aПерезаряжено!"));
                         return;
@@ -227,11 +234,31 @@ public class GunListener implements Listener {
 
                     // По истечении времени завершаем перезарядку
                     plugin.getServer().getScheduler().runTask(plugin, () -> {
-                        String id = configManager.getItemId(currentMainHand);
+                        String id = configManager.getItemId(gun);
                         GunData weaponData = configManager.getGun(id);
                         if (weaponData != null) {
-                            plugin.consume(p, finalAmmoId, finalNeeded);
-                            plugin.setMagAmmo(currentMainHand, finalMagSize);
+                            // Считаем реально доступные патроны в инвентаре
+                            int needed = finalMagSize - currentAmmo;
+                            int available = 0;
+                            for (ItemStack item : p.getInventory().getStorageContents()) {
+                                if (finalAmmoId.equals(configManager.getItemId(item))) {
+                                    available += item.getAmount();
+                                }
+                            }
+
+                            // Списываем реально доступные патроны
+                            int toConsume = Math.min(available, needed);
+                            if (toConsume > 0) {
+                                plugin.consume(p, finalAmmoId, toConsume);
+                            }
+
+                            // Записываем новое число патронов
+                            plugin.setMagAmmo(gun, currentAmmo + toConsume);
+
+                            // Обязательно обновляем предмет в слоте
+                            p.getInventory().setItem(finalSlot, gun);
+                            p.updateInventory();
+
                             p.playSound(p.getLocation(), weaponData.reloadSound(), 1f, 1f);
                             p.sendActionBar(plugin.color("&aПерезаряжено!"));
                         }
@@ -239,12 +266,13 @@ public class GunListener implements Listener {
                     this.cancel();
                 } catch (Exception ex) {
                     plugin.cancelReload(p, true);
+                } finally {
+                    plugin.getReloads().remove(p.getUniqueId());
                 }
             }
-        }.runTaskTimer(plugin, 0L, (long) (finalReloadTime * 20));
+        }.runTaskTimer(plugin, 0L, 4L); // Каждые 4 тика (1/5 секунды)
 
         plugin.getReloads().put(p.getUniqueId(), task);
-        e.setCancelled(true);
     }
 
     @EventHandler

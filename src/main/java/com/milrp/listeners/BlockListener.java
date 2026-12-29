@@ -89,22 +89,20 @@ public class BlockListener implements Listener {
         });
     }
 
-    @EventHandler
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = false)
     public void onBlockInteract(PlayerInteractEvent e) {
-        // Проверяем, что клик был рукой (не инструментом)
-        if (e.getHand() != EquipmentSlot.HAND) return;
-        
+        // Проверяем, что клик был рукой (не инструментом) и правый клик по блоку
+        if (e.getHand() != EquipmentSlot.HAND || e.getAction() != Action.RIGHT_CLICK_BLOCK || e.getClickedBlock() == null) return;
+
         Player p = e.getPlayer();
         Block block = e.getClickedBlock();
 
-        if (block == null || block.getType() != Material.NOTE_BLOCK) return;
-
-        String blockId = null;
-        ItemDisplay display = null;
-
-        // Поиск ItemDisplay от центра блока с радиусом 0.85 блока для 100% точности
+        // Ищем ItemDisplay с тегом block_id в радиусе 1.2 блока от центра
         Location center = block.getLocation().add(0.5, 0.5, 0.5);
-        for (Entity en : block.getWorld().getNearbyEntities(center, 0.85, 0.85, 0.85)) {
+        ItemDisplay display = null;
+        String blockId = null;
+
+        for (Entity en : block.getWorld().getNearbyEntities(center, 1.2, 1.2, 1.2)) {
             if (en instanceof ItemDisplay d) {
                 String id = d.getPersistentDataContainer().get(
                         new NamespacedKey(plugin, "block_id"), PersistentDataType.STRING);
@@ -121,18 +119,11 @@ public class BlockListener implements Listener {
         BlockData data = configManager.getBlock(blockId);
         if (data == null) return;
 
-        if (e.getAction().isRightClick()) {
-            // ПКМ по блоку - отменяем звук ноты и открываем меню
-            e.setCancelled(true);
-            plugin.openMenu(p, display, blockId);
-            return;
+        // Отменяем событие (чтобы нотный блок не пищал) и открываем меню
+        e.setCancelled(true);
+        if (plugin.getConfig().getBoolean("debug", false)) {
+            plugin.getLogger().info("[MilRPItems] Opening GUI for block: " + blockId);
         }
-
-        if (e.getAction().isLeftClick()) {
-            // ЛКМ по блоку - отменяем удары (безопасный демонтаж только через кнопку в GUI)
-            e.setCancelled(true);
-            // Случайные удары по кастомному блоку отменяются
-            // Блок можно сломать только через кнопку &cЗабрать блок в GUI или команду /milrp removeblock
-        }
+        plugin.openMenu(p, display, blockId);
     }
 }
