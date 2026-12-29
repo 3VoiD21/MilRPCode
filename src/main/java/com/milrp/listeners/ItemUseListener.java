@@ -10,8 +10,10 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerDropItemEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerSwapHandItemsEvent;
+import org.bukkit.GameMode;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.scheduler.BukkitTask;
 
 public class ItemUseListener implements Listener {
 
@@ -86,7 +88,7 @@ public class ItemUseListener implements Listener {
         Player p = e.getPlayer();
         if (p.getGameMode() == GameMode.SPECTATOR) return;
 
-        ItemStack mainHand = e.getItemInMainHand();
+        ItemStack mainHand = e.getOffHandItem();
         if (!"WEAPON".equals(itemManager.getItemType(mainHand))) return;
 
         org.bukkit.configuration.ConfigurationSection w = plugin.getConfig()
@@ -120,46 +122,48 @@ public class ItemUseListener implements Listener {
         int finalNeeded = needed;
         String finalAmmoId = ammoId;
         int finalMagSize = magSize;
-        ItemStack[] itemHolder = {mainHand};
-        double[] reloadTimeHolder = {reloadTime};
-
-        org.bukkit.scheduler.BukkitTask task = plugin.getServer().getScheduler().runTaskTimer(plugin, t -> {
-            if (!p.isOnline() || p.isDead() || p.getInventory().getHeldItemSlot() != p.getInventory().getSlot(itemHolder[0])) {
-                plugin.cancelReload(p, true);
-                return;
-            }
-
-            ItemStack currentMainHand = p.getInventory().getItemInMainHand();
-            if (!"WEAPON".equals(itemManager.getItemType(currentMainHand)) || 
-                    !itemManager.getItemId(currentMainHand).equals(itemManager.getItemId(itemHolder[0]))) {
-                plugin.cancelReload(p, true);
-                return;
-            }
-
-            // Если магазин полон - завершаем перезарядку
-            if (itemManager.getMagAmmo(currentMainHand) >= finalMagSize) {
-                plugin.cancelReload(p, true);
-                p.sendActionBar(plugin.color("&aПерезаряжено!"));
-                return;
-            }
-
-            // Отображаем таймер
-            p.sendActionBar(plugin.color("&eПерезарядка: " + String.format("%.1f", reloadTimeHolder[0]) + " с"));
-
-            // По истечении времени завершаем перезарядку
-            plugin.getServer().getScheduler().runTask(plugin, () -> {
-                String id = itemManager.getItemId(currentMainHand);
-                org.bukkit.configuration.ConfigurationSection weapon = plugin.getConfig()
-                        .getConfigurationSection("weapons." + id);
-                if (weapon != null) {
-                    plugin.consume(p, finalAmmoId, finalNeeded);
-                    itemManager.setMagAmmo(currentMainHand, finalMagSize);
-                    p.playSound(p.getLocation(), weapon.getString("reload_sound", "block.iron_door.open"), 1f, 1f);
-                    p.sendActionBar(plugin.color("&aПерезаряжено!"));
+        double finalReloadTime = reloadTime;
+        int startSlot = p.getInventory().getHeldItemSlot();
+        org.bukkit.scheduler.BukkitTask task = new org.bukkit.scheduler.BukkitRunnable() {
+            @Override
+            public void run() {
+                if (!p.isOnline() || p.isDead() || p.getInventory().getHeldItemSlot() != startSlot) {
+                    plugin.cancelReload(p, true);
+                    return;
                 }
-            });
-            t.cancel();
-        }, 0L, (long) (reloadTime * 20));
+
+                ItemStack currentMainHand = p.getInventory().getItemInMainHand();
+                if (!"WEAPON".equals(itemManager.getItemType(currentMainHand)) || 
+                        !itemManager.getItemId(currentMainHand).equals(itemManager.getItemId(mainHand))) {
+                    plugin.cancelReload(p, true);
+                    return;
+                }
+
+                // Если магазин полон - завершаем перезарядку
+                if (itemManager.getMagAmmo(currentMainHand) >= finalMagSize) {
+                    plugin.cancelReload(p, true);
+                    p.sendActionBar(plugin.color("&aПерезаряжено!"));
+                    return;
+                }
+
+                // Отображаем таймер
+                p.sendActionBar(plugin.color("&eПерезарядка: " + String.format("%.1f", finalReloadTime) + " с"));
+
+                // По истечении времени завершаем перезарядку
+                plugin.getServer().getScheduler().runTask(plugin, () -> {
+                    String id = itemManager.getItemId(currentMainHand);
+                    org.bukkit.configuration.ConfigurationSection weapon = plugin.getConfig()
+                            .getConfigurationSection("weapons." + id);
+                    if (weapon != null) {
+                        plugin.consume(p, finalAmmoId, finalNeeded);
+                        itemManager.setMagAmmo(currentMainHand, finalMagSize);
+                        p.playSound(p.getLocation(), weapon.getString("reload_sound", "block.iron_door.open"), 1f, 1f);
+                        p.sendActionBar(plugin.color("&aПерезаряжено!"));
+                    }
+                });
+                this.cancel();
+            }
+        }.runTaskTimer(plugin, 0L, (long) (finalReloadTime * 20));
 
         plugin.getReloads().put(p.getUniqueId(), task);
         e.setCancelled(true);

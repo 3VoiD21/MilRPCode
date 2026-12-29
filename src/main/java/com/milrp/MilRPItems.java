@@ -11,6 +11,7 @@ import org.bukkit.*;
 import org.bukkit.block.Block;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.HumanEntity;
+import org.bukkit.entity.Interaction;
 import org.bukkit.entity.ItemDisplay;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
@@ -272,8 +273,7 @@ public class MilRPItems extends JavaPlugin implements Listener {
         return null;
     }
 
-    public void breakFurniture(Player p, Interaction base, String id) {
-        ItemDisplay display = displayOf(base, id);
+    public void breakFurniture(Player p, ItemDisplay display, String id) {
         if (display == null) return;
 
         Location loc = display.getLocation().getBlock().getLocation();

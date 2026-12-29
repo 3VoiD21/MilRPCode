@@ -3,11 +3,15 @@ package com.milrp.listeners;
 import com.milrp.MilRPItems;
 import com.milrp.managers.ItemManager;
 import org.bukkit.*;
+import org.bukkit.block.Block;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.ItemDisplay;
 import org.bukkit.entity.Player;
 import org.bukkit.util.Transformation;
 import org.bukkit.util.Vector;
+import com.milrp.MilRPItems.Storage;
+import org.joml.Vector3f;
+import org.joml.AxisAngle4f;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
@@ -61,7 +65,7 @@ public class BlockListener implements Listener {
             if (p.getGameMode() != GameMode.CREATIVE) current.setAmount(current.getAmount() - 1);
 
             Location barrierLoc = loc.clone().add(0.5, 0, 0.5);
-            barrierLoc.setType(e.getBlockPlaced().getType());
+            barrierLoc.getBlock().setType(e.getBlockPlaced().getType());
             e.getBlockPlaced().setType(Material.BARRIER);
 
             Location displayLoc = barrierLoc.clone().add(0.5, 0.5, 0.5);
@@ -71,9 +75,10 @@ public class BlockListener implements Listener {
             ItemDisplay display = barrierLoc.getWorld().spawn(displayLoc, ItemDisplay.class, d -> {
                 d.setItemStack(itemManager.buildItem(id, 1));
                 d.setTransformation(new Transformation(
-                        new Vector(0, 0, 0),
-                        new Vector(0, 0, 0),
-                        new Vector(1.002f, 1.002f, 1.002f)
+                        new Vector3f(0, 0, 0),
+                        new AxisAngle4f(0, 0, 0, 1),
+                        new Vector3f(1.002f, 1.002f, 1.002f),
+                        new AxisAngle4f(0, 0, 0, 1)
                 ));
                 d.getPersistentDataContainer().set(
                         new NamespacedKey(plugin, "item"), PersistentDataType.BYTE_ARRAY, original);
