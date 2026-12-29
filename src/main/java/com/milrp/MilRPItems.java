@@ -237,7 +237,7 @@ public class MilRPItems extends JavaPlugin implements Listener {
             if (sec != null) ids.addAll(sec.getKeys(false));
         }
         int pages = Math.max(1, (ids.size() + 44) / 45);
-        Menu menu = new Menu(null);
+        Menu menu = new Menu(null, null, null);
         menu.page = Math.max(0, Math.min(page, pages - 1));
         Inventory inv = Bukkit.createInventory(menu, 54,
                 color("&8Предметы MilRP " + (menu.page + 1) + "/" + pages));
@@ -441,7 +441,7 @@ public class MilRPItems extends JavaPlugin implements Listener {
             }
             if (!isEmpty) {
                 p.sendMessage(color("&cСначала заберите все вещи изнутри!"));
-                st.inventory.open(p);
+                p.openInventory(st.inventory);
                 return;
             }
             saveStorage(st);
