@@ -153,7 +153,7 @@ weapons:
     shoot_sound: "entity.firework_rocket.large_blast"
     reload_sound: "block.iron_door.close"
     empty_sound: "block.lever.click"
-    bullet_speed: 3.0
+    bullet_speed: 65.0
     bullet_gravity: false
     bullet_model: "milrp:bullet_556"
     on_hit_actions:
@@ -179,7 +179,7 @@ weapons:
     shoot_sound: "entity.arrow.shoot"
     reload_sound: "block.wood_button.click_on"
     empty_sound: "block.stone_button.click_on"
-    bullet_speed: 2.5
+    bullet_speed: 65.0
     bullet_gravity: false
     bullet_model: "milrp:bullet_9mm"
     on_hit_actions:
