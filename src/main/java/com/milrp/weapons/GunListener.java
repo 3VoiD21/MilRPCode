@@ -76,9 +76,27 @@ public class GunListener implements Listener {
         }
 
         plugin.setMagAmmo(item, ammo - 1);
+        updateGunName(item, data, ammo - 1);
         p.sendActionBar(plugin.color("&eПатроны: " + (ammo - 1) + "/" + data.magSize()));
 
         shootBullet(p, data);
+    }
+
+    private void updateGunName(ItemStack item, GunData data, int ammo) {
+        if (item == null || !item.hasItemMeta()) return;
+        var meta = item.getItemMeta();
+        meta.displayName(plugin.color(data.name() + " &7(&e" + ammo + "/" + data.magSize() + "&7)"));
+        item.setItemMeta(meta);
+    }
+
+    private int countAmmo(Player p, String ammoId) {
+        int count = 0;
+        for (ItemStack item : p.getInventory().getStorageContents()) {
+            if (item != null && Objects.equals(ammoId, configManager.getItemId(item))) {
+                count += item.getAmount();
+            }
+        }
+        return count;
     }
 
     private void shootBullet(Player p, GunData data) {
@@ -183,9 +201,6 @@ public class GunListener implements Listener {
                         applyBlockHit(b, impact, blockHit);
                     }
                     playHitActions(b, impact);
-                    double dist = b.traveled + from.toVector().distance(impact.toVector());
-                    b.shooter.sendActionBar(plugin.color("&7Последний выстрел &8— &f" + (int) b.gun.damage()
-                            + " урона &8| &7дистанция &f" + String.format("%.1f", dist) + " м"));
                     snowball.remove();
                     it.remove();
                     removed = true;
@@ -349,15 +364,7 @@ public class GunListener implements Listener {
         String weaponId = configManager.getItemId(mainHand);
         int slot = p.getInventory().getHeldItemSlot();
 
-        // Проверяем, есть ли патроны в инвентаре до начала перезарядки
-        boolean hasAmmo = false;
-        for (ItemStack item : p.getInventory().getStorageContents()) {
-            if (item != null && Objects.equals(ammoId, configManager.getItemId(item))) {
-                hasAmmo = true;
-                break;
-            }
-        }
-        if (!hasAmmo) {
+        if (countAmmo(p, ammoId) <= 0) {
             e.setCancelled(true);
             p.sendActionBar(plugin.color("&cНет патронов!"));
             return;
@@ -387,18 +394,12 @@ public class GunListener implements Listener {
                     if (elapsed >= totalTicks) {
                         int nowAmmo = plugin.getMagAmmo(gun);
                         int needed = magSize - nowAmmo;
-                        int available = 0;
-
-                        for (ItemStack item : p.getInventory().getStorageContents()) {
-                            if (item != null && Objects.equals(ammoId, configManager.getItemId(item))) {
-                                available += item.getAmount();
-                            }
-                        }
-
+                        int available = countAmmo(p, ammoId);
                         int toConsume = Math.min(available, needed);
                         if (toConsume > 0) {
                             plugin.consume(p, ammoId, toConsume);
                             plugin.setMagAmmo(gun, nowAmmo + toConsume);
+                            updateGunName(gun, data, nowAmmo + toConsume);
                             p.getInventory().setItem(slot, gun);
                             p.playSound(p.getLocation(), data.reloadSound(), 1f, 1f);
                             p.sendActionBar(plugin.color("&aПерезаряжено!"));
@@ -429,7 +430,14 @@ public class GunListener implements Listener {
         Player p = e.getPlayer();
         if (plugin.getReloads().containsKey(p.getUniqueId())) {
             plugin.cancelReload(p, true);
+            return;
         }
+
+        ItemStack item = p.getInventory().getItem(e.getNewSlot());
+        GunData data = configManager.getGunByStack(item);
+        if (data == null) return;
+        updateGunName(item, data, plugin.getMagAmmo(item));
+        p.getInventory().setItem(e.getNewSlot(), item);
     }
 
     @EventHandler(priority = EventPriority.HIGHEST)

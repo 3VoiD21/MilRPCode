@@ -127,7 +127,7 @@ weapons:
     shoot_sound: "entity.firework_rocket.blast"
     reload_sound: "block.iron_door.open"
     empty_sound: "block.lever.click"
-    bullet_speed: 3.0
+    bullet_speed: 65.0
     bullet_gravity: false
     bullet_model: "milrp:bullet_545"
     on_hit_actions:
