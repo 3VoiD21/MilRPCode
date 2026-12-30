@@ -108,7 +108,7 @@ public class ConfigManager {
             String reloadSound = weaponSec.getString("reload_sound", "block.iron_door.open");
             String emptySound = weaponSec.getString("empty_sound", "block.lever.click");
 
-            double bulletSpeed = weaponSec.getDouble("bullet_speed", 1.5);
+            double bulletSpeed = weaponSec.getDouble("bullet_speed", 65.0);
             boolean gravity = weaponSec.getBoolean("bullet_gravity", false);
             Key bulletModel = parseKey(weaponSec.getString("bullet_model"));
 
@@ -316,8 +316,12 @@ public class ConfigManager {
         }
         GunData weapon = weaponsCache.get(id);
         if (weapon != null && "WEAPON".equals(getItemType(old))) {
+            int ammo = getMagAmmo(old);
             ItemStack fresh = buildWeaponItem(weapon, old.getAmount());
-            setMagAmmo(fresh, getMagAmmo(old));
+            setMagAmmo(fresh, ammo);
+            ItemMeta meta = fresh.getItemMeta();
+            meta.displayName(color(weapon.name() + " &7(&e" + ammo + "/" + weapon.magSize() + "&7)"));
+            fresh.setItemMeta(meta);
             return fresh;
         }
         return null;
@@ -451,7 +455,7 @@ public class ConfigManager {
     private ItemStack buildWeaponItem(GunData data, int amount) {
         ItemStack item = new ItemStack(data.material(), amount);
         ItemMeta meta = item.getItemMeta();
-        meta.displayName(color(data.name()));
+        meta.displayName(color(data.name() + " &7(&e" + data.magSize() + "/" + data.magSize() + "&7)"));
         if (data.model() != null) {
             NamespacedKey modelKey = NamespacedKey.fromString(data.model().asString());
             if (modelKey != null) meta.setItemModel(modelKey);
