@@ -130,8 +130,133 @@ public class ActionExecutor {
             
             // Для простоты используем ванильные частицы
             // В будущем можно добавить поддержку кастомных частиц
-            player.spawnParticles(org.bukkit.Particle.valueOf(particleName.toUpperCase()), 
+            player.spawnParticle(org.bukkit.Particle.valueOf(particleName.toUpperCase()), 
                 player.getLocation().add(0, 1, 0), count);
+        }
+    }
+    
+    /**
+     * Выполняет список действий в указанной локации для игрока.
+     * Используется GunListener для обработки действий при попадании.
+     */
+    public void executeActionsAt(Player player, Location location, List<String> actions) {
+        if (actions == null || actions.isEmpty()) return;
+        
+        for (String action : actions) {
+            executeActionAt(player, location, action);
+        }
+    }
+    
+    /**
+     * Выполняет одно действие в указанной локации для игрока.
+     */
+    public void executeActionAt(Player player, Location location, String action) {
+        if (action == null || action.isEmpty()) return;
+        
+        // Выполняем в основном потоке
+        plugin.getServer().getScheduler().runTask(plugin, () -> {
+            executeActionAtSync(player, location, action);
+        });
+    }
+    
+    /**
+     * Синхронное выполнение действия в локации.
+     */
+    private void executeActionAtSync(Player player, Location location, String action) {
+        if (action.startsWith("[sound]")) {
+            handleSoundAt(player, location, action);
+        } else if (action.startsWith("[effect]")) {
+            handleEffectAt(player, location, action);
+        } else if (action.startsWith("[launch]")) {
+            handleLaunchAt(player, location, action);
+        } else if (action.startsWith("[particle]")) {
+            handleParticleAt(player, location, action);
+        } else if (action.startsWith("[message]")) {
+            handleMessageAt(player, location, action);
+        } else if (action.startsWith("[console]")) {
+            handleConsoleAt(player, location, action);
+        }
+    }
+    
+    /**
+     * Обработка [sound] <звук> <громкость> <тон> в локации.
+     */
+    private void handleSoundAt(Player player, Location location, String action) {
+        Matcher matcher = SOUND_PATTERN.matcher(action);
+        if (matcher.find()) {
+            String sound = matcher.group(1);
+            float volume = Float.parseFloat(matcher.group(2));
+            float pitch = Float.parseFloat(matcher.group(3));
+            player.playSound(location, sound, volume, pitch);
+        }
+    }
+    
+    /**
+     * Обработка [effect] <эффект>:<секунды>:<уровень> в локации.
+     */
+    private void handleEffectAt(Player player, Location location, String action) {
+        Matcher matcher = EFFECT_PATTERN.matcher(action);
+        if (matcher.find()) {
+            String effectName = matcher.group(1);
+            int duration = Integer.parseInt(matcher.group(2));
+            int level = Integer.parseInt(matcher.group(3));
+            
+            try {
+                PotionEffectType type = PotionEffectType.getByName(effectName.toUpperCase());
+                if (type != null) {
+                    player.addPotionEffect(new PotionEffect(type, duration * 20, level, false, false));
+                }
+            } catch (Exception e) {
+                // Игнорируем ошибки
+            }
+        }
+    }
+    
+    /**
+     * Обработка [launch] <сила> в локации.
+     */
+    private void handleLaunchAt(Player player, Location location, String action) {
+        Matcher matcher = LAUNCH_PATTERN.matcher(action);
+        if (matcher.find()) {
+            double force = Double.parseDouble(matcher.group(1));
+            player.setVelocity(location.getDirection().multiply(force));
+        }
+    }
+    
+    /**
+     * Обработка [particle] <частица>:<количество> в локации.
+     */
+    private void handleParticleAt(Player player, Location location, String action) {
+        Matcher matcher = PARTICLE_PATTERN.matcher(action);
+        if (matcher.find()) {
+            String particleName = matcher.group(1);
+            int count = Integer.parseInt(matcher.group(2));
+            
+            player.spawnParticle(org.bukkit.Particle.valueOf(particleName.toUpperCase()), 
+                location, count);
+        }
+    }
+    
+    /**
+     * Обработка [message] <текст> в локации.
+     */
+    private void handleMessageAt(Player player, Location location, String action) {
+        Matcher matcher = MESSAGE_PATTERN.matcher(action);
+        if (matcher.find()) {
+            String message = matcher.group(1);
+            Component component = LegacyComponentSerializer.legacyAmpersand().deserialize(message);
+            player.sendMessage(component);
+        }
+    }
+    
+    /**
+     * Обработка [console] <команда с %player%> в локации.
+     */
+    private void handleConsoleAt(Player player, Location location, String action) {
+        Matcher matcher = CONSOLE_PATTERN.matcher(action);
+        if (matcher.find()) {
+            String command = matcher.group(1).replace("%player%", player.getName());
+            plugin.getServer().dispatchCommand(plugin.getServer().getConsoleSender(), command);
         }
     }
     

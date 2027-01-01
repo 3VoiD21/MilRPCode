@@ -7,7 +7,6 @@ import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
-import org.bukkit.event.player.AsyncPlayerChatEvent;
 
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -31,9 +30,9 @@ public class ChatListener implements Listener {
      * Обрабатывает чат-сообщения и заменяет теги на иконки.
      */
     @EventHandler
-    public void onChat(AsyncPlayerChatEvent event) {
+    public void onChat(io.papermc.paper.event.player.AsyncChatEvent event) {
         Player player = event.getPlayer();
-        String message = event.getMessage();
+        String message = event.message().content();
         
         // Проверяем, есть ли теги иконок в сообщении
         Matcher matcher = ICON_PATTERN.matcher(message);

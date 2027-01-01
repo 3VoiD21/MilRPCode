@@ -140,7 +140,7 @@ public class MilRPItems extends JavaPlugin {
     /**
      * Регистрирует иконки из конфига.
      */
-    private void registerIconsFromConfig() {
+    public void registerIconsFromConfig() {
         // Регистрация иконок предметов
         org.bukkit.configuration.ConfigurationSection itemsSec = getConfig().getConfigurationSection("items");
         if (itemsSec != null) {
