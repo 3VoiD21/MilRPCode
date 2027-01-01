@@ -372,8 +372,16 @@ public class MilRPItems extends JavaPlugin {
         int pages = Math.max(1, (ids.size() + 44) / 45);
         Menu menu = new Menu(null, null, null);
         menu.page = Math.max(0, Math.min(page, pages - 1));
-        Inventory inv = Bukkit.createInventory(menu, 54,
-                color("&8Предметы MilRP " + (menu.page + 1) + "/" + pages));
+        
+        // Заголовок с кастомной текстурой
+        Component title = Component.text()
+                .append(Component.text("\uF820catalog\uF821")
+                        .font(net.kyori.adventure.key.Key.key("milrp", "gui_frame"))
+                        .color(net.kyori.adventure.text.format.NamedTextColor.WHITE))
+                .append(color("&8Предметы MilRP " + (menu.page + 1) + "/" + pages))
+                .build();
+        
+        Inventory inv = Bukkit.createInventory(menu, 54, title);
         menu.inventory = inv;
         for (int i = 0; i < 45 && menu.page * 45 + i < ids.size(); i++) {
             inv.setItem(i, configManager.buildItem(ids.get(menu.page * 45 + i), 1));
@@ -448,7 +456,23 @@ public class MilRPItems extends JavaPlugin {
 
     private void openMenu(Player p, org.bukkit.configuration.ConfigurationSection sec, String blockId, ItemDisplay display) {
         Menu menu = new Menu(blockId, display, blockId);
-        Inventory inv = Bukkit.createInventory(menu, 9, color(sec.getString("name")));
+        
+        // Получаем BlockData для titleGlyph
+        BlockData blockData = configManager.getBlock(blockId);
+        String titleGlyph = blockData != null ? blockData.titleGlyph() : "";
+        
+        // Формируем заголовок с кастомной текстурой
+        Component title = color(sec.getString("name"));
+        if (!titleGlyph.isEmpty()) {
+            title = Component.text()
+                    .append(Component.text("\uF810" + titleGlyph + "\uF811")
+                            .font(net.kyori.adventure.key.Key.key("milrp", "gui_frame"))
+                            .color(net.kyori.adventure.text.format.NamedTextColor.WHITE))
+                    .append(title)
+                    .build();
+        }
+        
+        Inventory inv = Bukkit.createInventory(menu, 9, title);
         menu.inventory = inv;
 
         if ("MENU".equals(sec.getString("action", "MENU"))) {
@@ -507,6 +531,12 @@ public class MilRPItems extends JavaPlugin {
             st = new Storage();
             st.display = display;
             int rows = Math.max(1, Math.min(6, sec.getInt("rows", 3)));
+            
+            // Получаем BlockData для titleGlyph
+            BlockData blockData = configManager.getBlock(id);
+            String titleGlyph = blockData != null ? blockData.titleGlyph() : "";
+            
+            // Формируем заголовок с кастомной текстурой
             Component title = color(sec.getString("name"));
             String glyph = sec.getString("gui_glyph", "");
             if (!glyph.isEmpty()) {
@@ -515,6 +545,14 @@ public class MilRPItems extends JavaPlugin {
                                 .font(net.kyori.adventure.key.Key.key("milrp", "gui"))
                                 .color(net.kyori.adventure.text.format.NamedTextColor.WHITE))
                         .append(title).build();
+            }
+            if (!titleGlyph.isEmpty()) {
+                title = Component.text()
+                        .append(Component.text("\uF810" + titleGlyph + "\uF811")
+                                .font(net.kyori.adventure.key.Key.key("milrp", "gui_frame"))
+                                .color(net.kyori.adventure.text.format.NamedTextColor.WHITE))
+                        .append(title)
+                        .build();
             }
             st.inventory = Bukkit.createInventory(st, rows * 9, title);
             byte[] saved = display.getPersistentDataContainer().get(storageKey(), PersistentDataType.BYTE_ARRAY);

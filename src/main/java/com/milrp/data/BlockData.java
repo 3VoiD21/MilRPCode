@@ -13,6 +13,7 @@ public record BlockData(
         List<CraftItem> crafts,
         int rows,
         String guiGlyph,
+        String titleGlyph,
         int hits
 ) {
     public record CraftItem(String key, String result, int resultAmount, String costItem, int costAmount) {

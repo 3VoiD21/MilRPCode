@@ -1,0 +1,15 @@
+# Шаблон JSON-шрифта для кастомного фона меню
+# Поместите в: resources/assets/minecraft/font/milrp/gui_background.json
+# Текстуру (gui_background.png) в: resources/assets/minecraft/textures/gui/gui_background.png
+
+{
+  "providers": [
+    {
+      "type": "bitmap",
+      "file": "milrp/gui_background.png",
+      "ascender": 0.0,
+      "height": 64.0,
+      "chars": ["\uF800", "\uF801", "\uF802", "\uF803", "\uF804"]
+    }
+  ]
+}

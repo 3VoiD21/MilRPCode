@@ -1,0 +1,15 @@
+# Шаблон JSON-шрифта для заголовков меню
+# Поместите в: resources/assets/minecraft/font/milrp/gui_frame.json
+# Текстуру (gui_frame.png) в: resources/assets/minecraft/textures/gui/gui_frame.png
+
+{
+  "providers": [
+    {
+      "type": "bitmap",
+      "file": "milrp/gui_frame.png",
+      "ascender": 0.0,
+      "height": 128.0,
+      "chars": ["\uF810", "\uF811", "\uF812", "\uF813"]
+    }
+  ]
+}

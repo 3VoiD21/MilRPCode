@@ -172,6 +172,7 @@ public class ConfigManager {
             List<String> menuItems = blockSec.getStringList("menu_items");
             int rows = blockSec.getInt("rows", 3);
             String guiGlyph = blockSec.getString("gui_glyph", "");
+            String titleGlyph = blockSec.getString("title_glyph", "");
             int hits = blockSec.getInt("hits", 3);
 
             List<BlockData.CraftItem> crafts = new ArrayList<>();
@@ -193,7 +194,7 @@ public class ConfigManager {
             }
 
             BlockData data = new BlockData(
-                    id, name, model, action, menuItems, crafts, rows, guiGlyph, hits
+                    id, name, model, action, menuItems, crafts, rows, guiGlyph, titleGlyph, hits
             );
             blocksCache.put(id, data);
         }

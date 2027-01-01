@@ -1,0 +1,15 @@
+# Шаблон JSON-шрифта для кастомных заголовков каталогов и других интерфейсов
+# Поместите в: resources/assets/minecraft/font/milrp/catalog_header.json
+# Текстуру (catalog_header.png) в: resources/assets/minecraft/textures/gui/catalog_header.png
+
+{
+  "providers": [
+    {
+      "type": "bitmap",
+      "file": "milrp/catalog_header.png",
+      "ascender": 0.0,
+      "height": 96.0,
+      "chars": ["\uF820", "\uF821", "\uF822"]
+    }
+  ]
+}

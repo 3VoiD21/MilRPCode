@@ -1,0 +1,41 @@
+# Пример конфигурации блоков с кастомными текстурами меню
+# Используйте title_glyph для отображения фоновой текстуры в заголовке инвентаря
+
+blocks:
+  # Простое меню с фоновой текстурой
+  docs_box:
+    name: "&eКоробка с документами"
+    model: "milrp:docs_box"
+    action: "MENU"
+    menu_items: ["doc_book"]
+    rows: 3
+    gui_glyph: ""  # глиф для фона хранилища (если action: STORAGE)
+    title_glyph: "menu_header"  # глиф для заголовка меню (использует gui_frame.json)
+    hits: 3
+    crafts:
+      copy_doc:
+        result: "doc_copy"
+        result_amount: 1
+        cost_item: "paper"
+        cost_amount: 1
+
+  # Хранилище с фоновой текстурой и заголовком
+  military_crate:
+    name: "&6Военный ящик"
+    model: "milrp:military_crate"
+    action: "STORAGE"
+    rows: 3
+    gui_glyph: "storage_bg"  # глиф для фона хранилища
+    title_glyph: "crate_header"  # глиф для заголовка хранилища
+    hits: 5
+
+  # Терминал с кастомной текстурой
+  terminal_terminal:
+    name: "&bТерминал доступа"
+    model: "milrp:terminal"
+    action: "MENU"
+    menu_items: ["access_card", "data_disk"]
+    rows: 3
+    gui_glyph: "terminal_bg"
+    title_glyph: "terminal_header"
+    hits: 10

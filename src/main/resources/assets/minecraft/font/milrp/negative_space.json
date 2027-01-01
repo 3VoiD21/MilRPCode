@@ -1,0 +1,28 @@
+{
+  "providers": [
+    {
+      "type": "space",
+      "width": -1.0
+    },
+    {
+      "type": "space",
+      "width": -8.0
+    },
+    {
+      "type": "space",
+      "width": -16.0
+    },
+    {
+      "type": "space",
+      "width": -32.0
+    },
+    {
+      "type": "space",
+      "width": -64.0
+    },
+    {
+      "type": "space",
+      "width": -128.0
+    }
+  ]
+}
