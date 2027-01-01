@@ -179,7 +179,61 @@ weapons:
       - "[particle] REDSTONE:10"
 ```
 
-## 5. Регистрация событий
+## 4. Типовые ошибки компиляции и самопроверка (Строго проверять перед завершением)
+
+### Обязательный Self-Check перед ответом
+Перечитай (через Read) все созданные и измененные `.java` файлы перед тем, как написать «Готово». Убедись, что:
+1. **Каждый импортируемый класс или `enum`** (например, `FurnitureType`) реально существует как отдельный публичный `.java` файл в нужном пакете, либо импортирован как вложенный (`ClassName.EnumName`).
+2. **Все методы**, вызываемые из других классов или команд, существуют с точно такой же сигнатурой и модификатором `public`.
+3. **При перезаписи существующих классов** (например, `ActionExecutor`) не удалены старые публичные методы, которые уже используются в других местах (`executeActionsAt` и др.).
+
+### Чек-лист типовых ошибок
+
+#### Конфиги (`ConfigurationSection`)
+- ❌ Нет метода `getFloat()`. 
+- ✅ Всегда используй `(float) section.getDouble("key", default)`.
+
+#### Эффекты зелий (`PotionEffectType`)
+В Paper 26.4 используй только современные названия:
+- ❌ `JUMP` → ✅ `JUMP_BOOST`
+- ❌ `SLOW` → ✅ `SLOWNESS`
+- ❌ `CONFUSION` → ✅ `NAUSEA`
+- ❌ `INCREASE_DAMAGE` → ✅ `STRENGTH`
+
+#### Частицы (`Player` / `World`)
+- ❌ `spawnParticles(...)` (множественное число).
+- ✅ `spawnParticle(...)` (единственное число).
+
+#### События чата
+- ❌ `AsyncChatEvent` с `event.message().content()` (у `Component` нет `.content()`).
+- ✅ `io.papermc.paper.event.player.AsyncChatEvent` с `PlainTextComponentSerializer.plainText().serialize(event.message())`.
+
+#### Фабрика предметов
+- ❌ `plugin.buildItem(...)` (метода нет у главного класса).
+- ✅ `plugin.getConfigManager().buildItem(...)`.
+
+#### События взаимодействия с мебелью
+- ❌ Использование устаревших классов `BARRIER`, `Interaction` без проверки на `null`.
+- ✅ Для мебели используй только `Interaction-сущности` с правильным `interaction_id` в PDC.
+
+#### Таймеры и потоки
+- ❌ Обращение к миру/игрокам в асинхронных таймерах (`runTaskAsynchronously`).
+- ✅ Всё взаимодействие с миром — только в основном потоке (`runTask`).
+
+#### Публичный API
+- ❌ Методы без модификатора `public` в главном классе.
+- ✅ Все методы для вызова из слушателей (`openMenu`, `give`, `consume`, `breakFurniture`, `pickupBlock`) должны быть `public`.
+
+### Самопроверка перед отправкой PR
+1. Все `.java` файлы скомпилируются без ошибок (проверка в облаке через GitHub Actions).
+2. Нет `getFloat()` в `ConfigurationSection`.
+3. Нет устаревших `PotionEffectType` (только `_BOOST`, `_NESS`, `_RENGTH` суффиксы).
+4. Нет `spawnParticles` (только `spawnParticle`).
+5. Нет `event.message().content()` (только `PlainTextComponentSerializer`).
+6. Нет прямых вызовов `plugin.buildItem()` (только `getConfigManager().buildItem()`).
+7. Все `enum` и классы объявлены как `public` в отдельных файлах или импортированы как вложенные.
+
+## 6. Регистрация событий
 
 ```java
 // В MilRPItems.onEnable():
@@ -189,14 +243,14 @@ server.getPluginManager().registerEvents(menuListener, this);
 server.getPluginManager().registerEvents(gunListener, this);
 ```
 
-## 6. Рекомендации по производительности
+## 7. Рекомендации по производительности
 
 - Все данные загружаются один раз при старте и хранятся в кэше (`Map<String, T>`).
 - Во время игры (`onUse`, `onShoot`, `onHit`) **никаких обращений к `getConfig()`**.
 - Кастомные сущности (`ItemDisplay`) удаляются в основном потоке (`runTask`).
 - Сохранение хранилищ (`saveStorage`) происходит асинхронно или в основном потоке, но без блокировки.
 
-## 7. Строгий стандарт структурных блоков с GUI-меню
+## 8. Строгий стандарт структурных блоков с GUI-меню
 
 **ЦЕЛЬ:** Создать гарантированно стабильную механику структурных блоков (мебель, ящики, терминалы), которая не сломается при добавлении любых новых блоков в будущем.
 

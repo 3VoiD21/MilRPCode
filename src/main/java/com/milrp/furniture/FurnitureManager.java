@@ -2,6 +2,7 @@ package com.milrp.furniture;
 
 import com.milrp.MilRPItems;
 import com.milrp.data.BlockData;
+import com.milrp.furniture.FurnitureType;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.entity.Interaction;
@@ -350,16 +351,6 @@ public class FurnitureManager {
         // Очищаем физический блок
         Location loc = entity.getLocation().clone().add(0, -0.5, 0);
         loc.getBlock().setType(Material.AIR);
-    }
-
-    /**
-     * Типы мебели.
-     */
-    public enum FurnitureType {
-        STANDARD,    // Обычный блок (1x1x1)
-        SEAT,        // Сиденье/скамейка (низкое)
-        TABLE,       // Стол (широкое, низкое)
-        CABINET      // Шкаф/стеллаж (высокое, узкое)
     }
 
     /**
