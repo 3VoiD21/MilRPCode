@@ -12,6 +12,8 @@ import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.configuration.ConfigurationSection;
+import org.bukkit.entity.Entity;
+import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.persistence.PersistentDataType;
@@ -465,6 +467,27 @@ public class ConfigManager {
         meta.getPersistentDataContainer().set(new NamespacedKey(plugin, "mag_ammo"), PersistentDataType.INTEGER, data.magSize());
         item.setItemMeta(meta);
         return item;
+    }
+
+    /**
+     * Обновляет отображение оружия у всех игроков при изменении параметров через команды.
+     */
+    public void updateAllGuns() {
+        for (Player pl : plugin.getServer().getOnlinePlayers()) {
+            for (int i = 0; i < pl.getInventory().getSize(); i++) {
+                ItemStack item = pl.getInventory().getItem(i);
+                if (item == null || !item.hasItemMeta()) continue;
+                
+                GunData gun = getGunByStack(item);
+                if (gun == null) continue;
+                
+                // Обновляем отображение патронов
+                int ammo = getMagAmmo(item);
+                ItemMeta meta = item.getItemMeta();
+                meta.displayName(color(gun.name() + " &7(&e" + ammo + "/" + gun.magSize() + "&7)"));
+                pl.getInventory().setItem(i, item);
+            }
+        }
     }
 
     private ItemStack buildBlockItem(BlockData data, int amount) {

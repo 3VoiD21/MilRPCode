@@ -6,7 +6,6 @@ import com.milrp.gui.MenuListener;
 import com.milrp.listeners.BlockListener;
 import com.milrp.listeners.ItemUseListener;
 import com.milrp.listeners.PlayerStateListener;
-import com.milrp.managers.ConfigManager;
 import com.milrp.mechanics.ActionExecutor;
 import com.milrp.weapons.GunListener;
 import net.kyori.adventure.text.Component;
@@ -29,6 +28,7 @@ import net.kyori.adventure.key.Key;
 
 
 import java.util.*;
+import java.util.stream.Collectors;
 
 public class MilRPItems extends JavaPlugin {
 
@@ -114,6 +114,16 @@ public class MilRPItems extends JavaPlugin {
 
     public GunListener getGunListener() {
         return gunListener;
+    }
+
+    // ===================== WEAPON CONFIGURATION =====================
+
+    /**
+     * Обновляет все оружие у всех игроков при изменении параметров через команды.
+     * Перевыдаёт предметы с актуальными настройками.
+     */
+    public void updateAllGuns() {
+        configManager.updateAllGuns();
     }
 
     // ===================== CORE METHODS =====================

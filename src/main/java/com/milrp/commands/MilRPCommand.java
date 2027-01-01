@@ -99,7 +99,131 @@ public class MilRPCommand implements org.bukkit.command.CommandExecutor, org.buk
             return true;
         }
 
-        p.sendMessage(Component.text("/milrp menu | /milrp give <id> [кол-во] | /milrp reissue | /milrp removeblock | /milrp reload"));
+        if (args.length >= 3 && args[0].equalsIgnoreCase("setweapon")) {
+            String weaponId = args[1];
+            String param = args[2].toLowerCase();
+            String value = args.length >= 4 ? args[3] : "";
+            
+            if (!configManager.containsGun(weaponId)) {
+                p.sendMessage(Component.text("&cОружие не найдено: " + weaponId));
+                return true;
+            }
+            
+            GunData gun = configManager.getGun(weaponId);
+            Object newValue = null;
+            
+            try {
+                switch (param) {
+                    case "damage" -> {
+                        double val = Double.parseDouble(value);
+                        newValue = gun.setDamage(val);
+                        p.sendMessage(Component.text("&aУрон изменён на: " + val));
+                    }
+                    case "speed" -> {
+                        double val = Double.parseDouble(value);
+                        newValue = gun.setBulletSpeed(val);
+                        p.sendMessage(Component.text("&aСкорость снарядов изменена на: " + val));
+                    }
+                    case "spread" -> {
+                        double val = Double.parseDouble(value);
+                        newValue = gun.setSpread(val);
+                        p.sendMessage(Component.text("&aРазброс изменён на: " + val));
+                    }
+                    case "aimspread" -> {
+                        double val = Double.parseDouble(value);
+                        newValue = gun.setAimSpread(val);
+                        p.sendMessage(Component.text("&aРазброс при прицеливании изменён на: " + val));
+                    }
+                    case "recoil" -> {
+                        double val = Double.parseDouble(value);
+                        newValue = gun.setRecoil(val);
+                        p.sendMessage(Component.text("&aОтдача изменена на: " + val));
+                    }
+                    case "firerate" -> {
+                        int val = Integer.parseInt(value);
+                        newValue = gun.setFireRate(val);
+                        p.sendMessage(Component.text("&aСкорострельность изменена на: " + val));
+                    }
+                    case "magsize" -> {
+                        int val = Integer.parseInt(value);
+                        newValue = gun.setMagSize(val);
+                        p.sendMessage(Component.text("&aВместимость магазина изменена на: " + val));
+                    }
+                    case "reloadtime" -> {
+                        double val = Double.parseDouble(value);
+                        newValue = gun.setReloadTime(val);
+                        p.sendMessage(Component.text("&aВремя перезарядки изменено на: " + val + " сек"));
+                    }
+                    case "range" -> {
+                        double val = Double.parseDouble(value);
+                        newValue = gun.setRange(val);
+                        p.sendMessage(Component.text("&aДальность изменена на: " + val + " блоков"));
+                    }
+                    case "headshot" -> {
+                        double val = Double.parseDouble(value);
+                        newValue = gun.setHeadshotMultiplier(val);
+                        p.sendMessage(Component.text("&aМножитель хедшота изменён на: " + val));
+                    }
+                    case "zoom" -> {
+                        int val = Integer.parseInt(value);
+                        newValue = gun.setZoomLevel(val);
+                        p.sendMessage(Component.text("&aУровень зума изменён на: " + val));
+                    }
+                    case "gravity" -> {
+                        boolean val = Boolean.parseBoolean(value);
+                        newValue = gun.setGravity(val);
+                        p.sendMessage(Component.text("&aГравитация снарядов изменена на: " + val));
+                    }
+                    case "sound" -> {
+                        newValue = gun.setShootSound(value);
+                        p.sendMessage(Component.text("&aЗвук выстрока изменён на: " + value));
+                    }
+                    default -> {
+                        p.sendMessage(Component.text("&cНеизвестный параметр: " + param));
+                        p.sendMessage(Component.text("&7Доступные: damage, speed, spread, aimspeed, recoil, firerate, magsize, reloadtime, range, headshot, zoom, gravity, sound"));
+                        return true;
+                    }
+                }
+                
+                // Обновляем отображение оружия у игроков
+                plugin.updateAllGuns();
+                p.sendMessage(Component.text("&aОружие " + weaponId + " обновлено!"));
+                return true;
+                
+            } catch (NumberFormatException ex) {
+                p.sendMessage(Component.text("&cНеверное значение: " + value));
+                return true;
+            }
+        }
+        
+        if (args.length == 2 && args[0].equalsIgnoreCase("getweapon")) {
+            String weaponId = args[1];
+            
+            if (!configManager.containsGun(weaponId)) {
+                p.sendMessage(Component.text("&cОружие не найдено: " + weaponId));
+                return true;
+            }
+            
+            GunData gun = configManager.getGun(weaponId);
+            p.sendMessage(Component.text("&8=== &6" + gun.name() + " &8==="));
+            p.sendMessage(Component.text("&7Урон: &f" + gun.damage()));
+            p.sendMessage(Component.text("&7Скорость: &f" + gun.bulletSpeed()));
+            p.sendMessage(Component.text("&7Разброс: &f" + gun.spread()));
+            p.sendMessage(Component.text("&7Разброс прицел: &f" + gun.aimSpread()));
+            p.sendMessage(Component.text("&7Отдача: &f" + gun.recoil()));
+            p.sendMessage(Component.text("&7Скорострельность: &f" + gun.fireRate()));
+            p.sendMessage(Component.text("&7Магазин: &f" + gun.magSize()));
+            p.sendMessage(Component.text("&7Перезарядка: &f" + gun.reloadTime() + " сек"));
+            p.sendMessage(Component.text("&7Дальность: &f" + gun.range() + " блоков"));
+            p.sendMessage(Component.text("&7Хедшот: &f" + gun.headshotMultiplier() + "x"));
+            p.sendMessage(Component.text("&7Зум: &f" + gun.zoomLevel()));
+            p.sendMessage(Component.text("&7Гравитация: &f" + gun.gravity()));
+            p.sendMessage(Component.text("&7Звук: &f" + gun.shootSound()));
+            
+            return true;
+        }
+
+        p.sendMessage(Component.text("/milrp menu | /milrp give <id> [кол-во] | /milrp reissue | /milrp removeblock | /milrp reload | /milrp setweapon <id> <param> <value> | /milrp getweapon <id>"));
         return true;
     }
 
@@ -112,23 +236,34 @@ public class MilRPCommand implements org.bukkit.command.CommandExecutor, org.buk
     @Override
     public List<String> onTabComplete(org.bukkit.command.CommandSender sender, org.bukkit.command.Command command, String label, String[] args) {
         List<String> options = new ArrayList<>();
+        
         if (args.length == 1) {
-            options.addAll(Arrays.asList("menu", "give", "reissue", "removeblock", "reload"));
-        } else if (args.length == 2 && args[0].equalsIgnoreCase("give")) {
-            // Загружаем ID из кэша вместо конфига
-            for (String id : configManager.getItemsCache().keySet()) {
-                options.add(id);
+            options.addAll(Arrays.asList("menu", "give", "reissue", "removeblock", "reload", "setweapon", "getweapon"));
+        } else if (args.length == 2) {
+            if (args[0].equalsIgnoreCase("give")) {
+                for (String id : configManager.getItemsCache().keySet()) {
+                    options.add(id);
+                }
+                for (String id : configManager.getWeaponsCache().keySet()) {
+                    options.add(id);
+                }
+                for (String id : configManager.getMeleeCache().keySet()) {
+                    options.add(id);
+                }
+                for (String id : configManager.getBlocksCache().keySet()) {
+                    options.add(id);
+                }
+            } else if (args[0].equalsIgnoreCase("setweapon") || args[0].equalsIgnoreCase("getweapon")) {
+                for (String id : configManager.getWeaponsCache().keySet()) {
+                    options.add(id);
+                }
             }
-            for (String id : configManager.getWeaponsCache().keySet()) {
-                options.add(id);
-            }
-            for (String id : configManager.getMeleeCache().keySet()) {
-                options.add(id);
-            }
-            for (String id : configManager.getBlocksCache().keySet()) {
-                options.add(id);
-            }
+        } else if (args.length == 3 && args[0].equalsIgnoreCase("setweapon")) {
+            List<String> params = Arrays.asList("damage", "speed", "spread", "aimspread", "recoil", "firerate", 
+                    "magsize", "reloadtime", "range", "headshot", "zoom", "gravity", "sound");
+            options.addAll(params);
         }
+        
         String typed = args[args.length - 1].toLowerCase();
         return options.stream().filter(o -> o.toLowerCase().startsWith(typed)).toList();
     }
