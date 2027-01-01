@@ -4,6 +4,7 @@ import com.milrp.MilRPItems;
 import com.milrp.glyphs.GlyphManager;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
@@ -32,7 +33,7 @@ public class ChatListener implements Listener {
     @EventHandler
     public void onChat(io.papermc.paper.event.player.AsyncChatEvent event) {
         Player player = event.getPlayer();
-        String message = event.message().content();
+        String message = PlainTextComponentSerializer.plainText().serialize(event.message());
         
         // Проверяем, есть ли теги иконок в сообщении
         Matcher matcher = ICON_PATTERN.matcher(message);
