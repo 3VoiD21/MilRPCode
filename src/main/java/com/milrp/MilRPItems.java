@@ -2,6 +2,7 @@ package com.milrp;
 
 import com.milrp.api.IconAPI;
 import com.milrp.commands.MilRPCommand;
+import com.milrp.data.BlockData;
 import com.milrp.data.GunData;
 import com.milrp.furniture.FurnitureEntity;
 import com.milrp.furniture.FurnitureManager;
