@@ -1,0 +1,11 @@
+{
+  "providers": [
+    {
+      "type": "bitmap",
+      "file": "milrp/bullet_556.png",
+      "ascender": 8,
+      "height": 10,
+      "chars": ["\uE301"]
+    }
+  ]
+}

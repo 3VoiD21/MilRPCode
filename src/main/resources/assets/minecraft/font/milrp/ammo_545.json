@@ -1,0 +1,11 @@
+{
+  "providers": [
+    {
+      "type": "bitmap",
+      "file": "milrp/ammo_545.png",
+      "ascender": 10,
+      "height": 12,
+      "chars": ["\uE100"]
+    }
+  ]
+}

@@ -1,0 +1,11 @@
+{
+  "providers": [
+    {
+      "type": "bitmap",
+      "file": "milrp/tactical_knife.png",
+      "ascender": 12,
+      "height": 14,
+      "chars": ["\uE201"]
+    }
+  ]
+}

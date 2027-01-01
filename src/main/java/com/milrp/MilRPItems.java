@@ -1,13 +1,17 @@
 package com.milrp;
 
+import com.milrp.api.IconAPI;
 import com.milrp.commands.MilRPCommand;
 import com.milrp.data.GunData;
 import com.milrp.gui.MenuListener;
 import com.milrp.listeners.BlockListener;
+import com.milrp.listeners.ChatListener;
+import com.milrp.listeners.HUDListener;
 import com.milrp.listeners.ItemUseListener;
 import com.milrp.listeners.PlayerStateListener;
 import com.milrp.managers.ConfigManager;
 import com.milrp.mechanics.ActionExecutor;
+import com.milrp.glyphs.GlyphManager;
 import com.milrp.weapons.GunListener;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
@@ -41,6 +45,12 @@ public class MilRPItems extends JavaPlugin {
     private MenuListener menuListener;
     private GunListener gunListener;
     private PlayerStateListener playerStateListener;
+    private ChatListener chatListener;
+    private HUDListener hudListener;
+    
+    // Glyph Manager
+    private GlyphManager glyphManager;
+    private IconAPI iconAPI;
 
     private final Map<String, Long> useCooldowns = new HashMap<>();
     private final Set<UUID> pending = new HashSet<>();
@@ -116,6 +126,74 @@ public class MilRPItems extends JavaPlugin {
     public GunListener getGunListener() {
         return gunListener;
     }
+    
+    public GlyphManager getGlyphManager() {
+        return glyphManager;
+    }
+    
+    public IconAPI getIconAPI() {
+        return iconAPI;
+    }
+    
+    // ===================== ICON REGISTRATION =====================
+    
+    /**
+     * Регистрирует иконки из конфига.
+     */
+    private void registerIconsFromConfig() {
+        // Регистрация иконок предметов
+        org.bukkit.configuration.ConfigurationSection itemsSec = getConfig().getConfigurationSection("items");
+        if (itemsSec != null) {
+            for (String key : itemsSec.getKeys(false)) {
+                String model = itemsSec.getString(key + ".model");
+                if (model != null && !model.isEmpty()) {
+                    glyphManager.registerIcon(model);
+                }
+            }
+        }
+        
+        // Регистрация иконок оружия
+        org.bukkit.configuration.ConfigurationSection weaponsSec = getConfig().getConfigurationSection("weapons");
+        if (weaponsSec != null) {
+            for (String key : weaponsSec.getKeys(false)) {
+                String model = weaponsSec.getString(key + ".model");
+                String aimModel = weaponsSec.getString(key + ".aim_model");
+                String bulletModel = weaponsSec.getString(key + ".bullet_model");
+                
+                if (model != null && !model.isEmpty()) {
+                    glyphManager.registerIcon(model);
+                }
+                if (aimModel != null && !aimModel.isEmpty()) {
+                    glyphManager.registerIcon(aimModel);
+                }
+                if (bulletModel != null && !bulletModel.isEmpty()) {
+                    glyphManager.registerIcon(bulletModel);
+                }
+            }
+        }
+        
+        // Регистрация иконок мечей
+        org.bukkit.configuration.ConfigurationSection meleeSec = getConfig().getConfigurationSection("melee");
+        if (meleeSec != null) {
+            for (String key : meleeSec.getKeys(false)) {
+                String model = meleeSec.getString(key + ".model");
+                if (model != null && !model.isEmpty()) {
+                    glyphManager.registerIcon(model);
+                }
+            }
+        }
+        
+        // Регистрация иконок блоков
+        org.bukkit.configuration.ConfigurationSection blocksSec = getConfig().getConfigurationSection("blocks");
+        if (blocksSec != null) {
+            for (String key : blocksSec.getKeys(false)) {
+                String model = blocksSec.getString(key + ".model");
+                if (model != null && !model.isEmpty()) {
+                    glyphManager.registerIcon(model);
+                }
+            }
+        }
+    }
 
     // ===================== WEAPON CONFIGURATION =====================
 
@@ -141,12 +219,25 @@ public class MilRPItems extends JavaPlugin {
         menuListener = new MenuListener(this, configManager);
         gunListener = new GunListener(this, configManager, actionExecutor);
         playerStateListener = new PlayerStateListener(this);
+        
+        // Инициализация Glyph Manager и API
+        glyphManager = new GlyphManager(this);
+        iconAPI = new IconAPI(this, glyphManager);
+        
+        // Регистрация иконок из конфига
+        registerIconsFromConfig();
+        
+        // Инициализация слушателей
+        chatListener = new ChatListener(this, glyphManager);
+        hudListener = new HUDListener(this, glyphManager);
 
         getServer().getPluginManager().registerEvents(blockListener, this);
         getServer().getPluginManager().registerEvents(itemUseListener, this);
         getServer().getPluginManager().registerEvents(menuListener, this);
         getServer().getPluginManager().registerEvents(gunListener, this);
         getServer().getPluginManager().registerEvents(playerStateListener, this);
+        getServer().getPluginManager().registerEvents(chatListener, this);
+        getServer().getPluginManager().registerEvents(hudListener, this);
 
         getServer().getScheduler().runTaskTimer(this, this::updateAim, 1L, 2L);
         Objects.requireNonNull(getCommand("milrp")).setExecutor(milRPCommand);
@@ -166,6 +257,11 @@ public class MilRPItems extends JavaPlugin {
             new ArrayList<>(st.inventory.getViewers()).forEach(HumanEntity::closeInventory);
         }
         openStorage.clear();
+        
+        // Очистка кэша иконок
+        if (glyphManager != null) {
+            glyphManager.clearCache();
+        }
     }
 
     public Component color(String s) {

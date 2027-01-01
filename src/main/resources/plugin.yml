@@ -5,6 +5,17 @@ api-version: '26.4'
 commands:
   milrp:
     permission: milrp.admin
+    description: Main command for MilRPItems
+    usage: /<command> [subcommand] [args...]
+    aliases: [milrpitems, mri]
+  icon:
+    permission: milrp.admin
+    description: Icon management command
+    usage: /<command> [subcommand] [args...]
 permissions:
   milrp.admin:
     default: op
+    description: Admin permission for MilRPItems
+  milrp.icon:
+    default: op
+    description: Permission for icon commands

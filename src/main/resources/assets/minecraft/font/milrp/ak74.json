@@ -1,0 +1,11 @@
+{
+  "providers": [
+    {
+      "type": "bitmap",
+      "file": "milrp/ak74.png",
+      "ascender": 12,
+      "height": 14,
+      "chars": ["\uE200"]
+    }
+  ]
+}

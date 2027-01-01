@@ -1,0 +1,11 @@
+{
+  "providers": [
+    {
+      "type": "bitmap",
+      "file": "milrp/box.png",
+      "ascender": 12,
+      "height": 14,
+      "chars": ["\uE203"]
+    }
+  ]
+}

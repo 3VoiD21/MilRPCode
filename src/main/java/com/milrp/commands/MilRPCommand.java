@@ -1,6 +1,7 @@
 package com.milrp.commands;
 
 import com.milrp.MilRPItems;
+import com.milrp.api.IconAPI;
 import com.milrp.data.GunData;
 import com.milrp.managers.ConfigManager;
 import net.kyori.adventure.text.Component;
@@ -18,10 +19,15 @@ public class MilRPCommand implements org.bukkit.command.CommandExecutor, org.buk
 
     private final MilRPItems plugin;
     private final ConfigManager configManager;
+    private IconAPI iconAPI;
 
     public MilRPCommand(MilRPItems plugin, ConfigManager configManager) {
         this.plugin = plugin;
         this.configManager = configManager;
+    }
+    
+    public void setIconAPI(IconAPI iconAPI) {
+        this.iconAPI = iconAPI;
     }
 
     public Component color(String s) {
@@ -34,6 +40,11 @@ public class MilRPCommand implements org.bukkit.command.CommandExecutor, org.buk
             configManager.reload();
             sender.sendMessage(Component.text("Конфиг перезагружен."));
             return true;
+        }
+        
+        // Подкоманда /milrp icon
+        if (args.length >= 1 && args[0].equalsIgnoreCase("icon")) {
+            return handleIconCommand(sender, args);
         }
 
         if (!(sender instanceof Player p)) {
@@ -223,8 +234,46 @@ public class MilRPCommand implements org.bukkit.command.CommandExecutor, org.buk
             return true;
         }
 
-        p.sendMessage(Component.text("/milrp menu | /milrp give <id> [кол-во] | /milrp reissue | /milrp removeblock | /milrp reload | /milrp setweapon <id> <param> <value> | /milrp getweapon <id>"));
+        p.sendMessage(Component.text("/milrp menu | /milrp give <id> [кол-во] | /milrp reissue | /milrp removeblock | /milrp reload | /milrp setweapon <id> <param> <value> | /milrp getweapon <id> | /milrp icon <subcommand>"));
         return true;
+    }
+    
+    private boolean handleIconCommand(org.bukkit.command.CommandSender sender, String[] args) {
+        if (args.length == 1) {
+            sendIconHelp(sender);
+            return true;
+        }
+        
+        String subCommand = args[1].toLowerCase();
+        
+        switch (subCommand) {
+            case "reload":
+                if (iconAPI != null) {
+                    iconAPI.clearCache();
+                    sender.sendMessage(Component.text("Иконки перезагружены!"));
+                    return true;
+                }
+                sender.sendMessage(Component.text("Иконка API не найдена!"));
+                return true;
+            case "list":
+                if (iconAPI != null) {
+                    sender.sendMessage(Component.text("=== Зарегистрированные иконки ==="));
+                    iconAPI.getIconCache().forEach((iconId, glyph) -> 
+                        sender.sendMessage(Component.text(glyph + " " + iconId)));
+                    return true;
+                }
+                sender.sendMessage(Component.text("Иконка API не найдена!"));
+                return true;
+            default:
+                sendIconHelp(sender);
+                return true;
+        }
+    }
+    
+    private void sendIconHelp(org.bukkit.command.CommandSender sender) {
+        sender.sendMessage(Component.text("&7=== MilRP Icon Commands ===&7"));
+        sender.sendMessage(Component.text("&e/milrp icon reload - Перезагрузить иконки"));
+        sender.sendMessage(Component.text("&e/milrp icon list - Показать список иконок"));
     }
 
     private void give(Player p, ItemStack item) {
@@ -238,7 +287,7 @@ public class MilRPCommand implements org.bukkit.command.CommandExecutor, org.buk
         List<String> options = new ArrayList<>();
         
         if (args.length == 1) {
-            options.addAll(Arrays.asList("menu", "give", "reissue", "removeblock", "reload", "setweapon", "getweapon"));
+            options.addAll(Arrays.asList("menu", "give", "reissue", "removeblock", "reload", "setweapon", "getweapon", "icon"));
         } else if (args.length == 2) {
             if (args[0].equalsIgnoreCase("give")) {
                 for (String id : configManager.getItemsCache().keySet()) {
@@ -257,6 +306,8 @@ public class MilRPCommand implements org.bukkit.command.CommandExecutor, org.buk
                 for (String id : configManager.getWeaponsCache().keySet()) {
                     options.add(id);
                 }
+            } else if (args[0].equalsIgnoreCase("icon")) {
+                options.addAll(Arrays.asList("reload", "list"));
             }
         } else if (args.length == 3 && args[0].equalsIgnoreCase("setweapon")) {
             List<String> params = Arrays.asList("damage", "speed", "spread", "aimspread", "recoil", "firerate", 

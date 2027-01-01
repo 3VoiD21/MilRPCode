@@ -1,0 +1,11 @@
+{
+  "providers": [
+    {
+      "type": "bitmap",
+      "file": "milrp/blood.png",
+      "ascender": 10,
+      "height": 12,
+      "chars": ["\uE310"]
+    }
+  ]
+}

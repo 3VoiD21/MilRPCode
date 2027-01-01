@@ -1,0 +1,11 @@
+{
+  "providers": [
+    {
+      "type": "bitmap",
+      "file": "milrp/radio.png",
+      "ascender": 12,
+      "height": 14,
+      "chars": ["\uE204"]
+    }
+  ]
+}

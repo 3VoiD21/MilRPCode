@@ -1,0 +1,11 @@
+{
+  "providers": [
+    {
+      "type": "bitmap",
+      "file": "milrp/armor.png",
+      "ascender": 12,
+      "height": 14,
+      "chars": ["\uE207"]
+    }
+  ]
+}
