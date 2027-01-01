@@ -74,7 +74,7 @@ public class SeatEntity extends FurnitureEntity {
         standLocation.setY(getLocation().getY() + seatHeight - 0.2);
         
         player.teleport(standLocation);
-        player.addPotionEffect(new PotionEffect(PotionEffectType.JUMP, 1, 0, false, false));
+        player.addPotionEffect(new PotionEffect(PotionEffectType.JUMP_BOOST, 1, 0, false, false));
     }
 
     @Override

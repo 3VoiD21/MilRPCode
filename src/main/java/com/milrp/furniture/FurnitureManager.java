@@ -73,7 +73,7 @@ public class FurnitureManager {
             d.getPersistentDataContainer().set(
                     new NamespacedKey(plugin, "item"), 
                     PersistentDataType.BYTE_ARRAY, 
-                    plugin.buildItem(blockId, 1).serializeAsBytes());
+                    plugin.getConfigManager().buildItem(blockId, 1).serializeAsBytes());
             d.getPersistentDataContainer().set(
                     new NamespacedKey(plugin, "block_id"), 
                     PersistentDataType.STRING, 

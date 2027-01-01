@@ -84,17 +84,17 @@ public class BlockListener implements Listener {
                 String furnitureType = blockSec.getString("furniture_type");
                 
                 if ("SEAT".equals(furnitureType)) {
-                    float length = blockSec.getFloat("length", 1.0f);
+                    float length = (float) blockSec.getDouble("length", 1.0);
                     // Создаем скамейку через FurnitureManager
                     furnitureManager.createSeat(configManager.getBlock(finalId), finalLoc, length);
                     return;
                 } else if ("TABLE".equals(furnitureType)) {
-                    float length = blockSec.getFloat("length", 2.0f);
+                    float length = (float) blockSec.getDouble("length", 2.0);
                     // Создаем стол через FurnitureManager
                     furnitureManager.createTable(configManager.getBlock(finalId), finalLoc, length);
                     return;
                 } else if ("CABINET".equals(furnitureType)) {
-                    float cabinetHeight = blockSec.getFloat("height", 2.0f);
+                    float cabinetHeight = (float) blockSec.getDouble("height", 2.0);
                     // Создаем шкаф через FurnitureManager
                     furnitureManager.createCabinet(configManager.getBlock(finalId), finalLoc, cabinetHeight);
                     return;

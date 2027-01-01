@@ -2,6 +2,7 @@ package com.milrp.furniture;
 
 import com.milrp.MilRPItems;
 import com.milrp.data.BlockData;
+import com.milrp.furniture.FurnitureType;
 import com.milrp.managers.ConfigManager;
 import org.bukkit.Location;
 import org.bukkit.Material;
