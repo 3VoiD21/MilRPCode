@@ -4,8 +4,6 @@ import com.milrp.MilRPItems;
 import com.milrp.data.BlockData;
 import com.milrp.furniture.FurnitureType;
 import com.milrp.managers.ConfigManager;
-import org.bukkit.Location;
-import org.bukkit.Material;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Interaction;
 import org.bukkit.entity.ItemDisplay;
@@ -83,18 +81,17 @@ public class FurnitureListener implements Listener {
         FurnitureType type = furnitureManager.getFurnitureType(entity);
 
         // Обработка удара в зависимости от типа
-        switch (type) {
-            case SEAT -> handleSeatDamage(player, interaction, e.getDamage());
-            case TABLE -> handleTableDamage(player, interaction, e.getDamage());
-            case CABINET -> handleCabinetDamage(player, interaction, e.getDamage());
-            default -> handleStandardDamage(player, interaction, e.getDamage());
-        }
+        // Все типы мебели защищены от разрушения ударами - только через демонтаж в GUI
+        // Пустые обработчики для подавления логики удаления
     }
 
     /**
-     * Обработка ПКМ по скамейке.
+     * Обработка ПКМ по скамейке (сиденью).
+     * Игрок садится на скамейку при ПКМ.
+     * Для открытия меню демонтажа используйте админ-команды или специальные действия.
      */
     private void handleSeatInteraction(Player player, Interaction interaction) {
+        // Проверяем, есть ли зарегистрированная сущность для этой Interaction
         FurnitureEntity entity = furnitureManager.getFurnitureEntity(interaction.getUniqueId());
 
         if (entity == null) {
@@ -108,55 +105,34 @@ public class FurnitureListener implements Listener {
     }
 
     /**
-     * Обработка ЛКМ по скамейке.
-     */
-    private void handleSeatDamage(Player player, Interaction interaction, double damage) {
-        FurnitureEntity entity = furnitureManager.getFurnitureEntity(interaction.getUniqueId());
-
-        if (entity == null) {
-            FurnitureEntity seat = new SeatEntity(interaction, interaction.getInteractionWidth());
-            furnitureManager.registerFurnitureEntity(seat);
-            seat.onDamage((float) damage);
-        } else {
-            entity.onDamage((float) damage);
-        }
-    }
-
-    /**
      * Обработка ПКМ по столу.
+     * Открывает меню демонтажа.
      */
     private void handleTableInteraction(Player player, Interaction interaction) {
-        FurnitureEntity entity = furnitureManager.getFurnitureEntity(interaction.getUniqueId());
+        String blockId = interaction.getPersistentDataContainer().get(
+                new NamespacedKey(plugin, "block_id"), PersistentDataType.STRING);
 
-        if (entity == null) {
-            FurnitureEntity table = new TableEntity(interaction, interaction.getInteractionWidth());
-            furnitureManager.registerFurnitureEntity(table);
-            table.onInteract(player);
-        } else {
-            entity.onInteract(player);
+        if (blockId != null) {
+            BlockData data = configManager.getBlock(blockId);
+            if (data != null) {
+                plugin.openMenu(player, interaction, blockId);
+            }
         }
     }
 
     /**
      * Обработка ЛКМ по столу.
+     * Столы нельзя ломать ударами - только через демонтаж в GUI.
      */
     private void handleTableDamage(Player player, Interaction interaction, double damage) {
-        FurnitureEntity entity = furnitureManager.getFurnitureEntity(interaction.getUniqueId());
-
-        if (entity == null) {
-            FurnitureEntity table = new TableEntity(interaction, interaction.getInteractionWidth());
-            furnitureManager.registerFurnitureEntity(table);
-            table.onDamage((float) damage);
-        } else {
-            entity.onDamage((float) damage);
-        }
+        // Столы нельзя ломать ударами - только через демонтаж в GUI
     }
 
     /**
      * Обработка ПКМ по шкафу.
+     * Открывает меню демонтажа.
      */
     private void handleCabinetInteraction(Player player, Interaction interaction) {
-        // Шкафы открывают GUI-меню
         String blockId = interaction.getPersistentDataContainer().get(
                 new NamespacedKey(plugin, "block_id"), PersistentDataType.STRING);
 
@@ -170,20 +146,15 @@ public class FurnitureListener implements Listener {
 
     /**
      * Обработка ЛКМ по шкафу.
+     * Шкафы нельзя ломать ударами - только через демонтаж в GUI.
      */
     private void handleCabinetDamage(Player player, Interaction interaction, double damage) {
-        // Шкафы можно ломать
-        String blockId = interaction.getPersistentDataContainer().get(
-                new NamespacedKey(plugin, "block_id"), PersistentDataType.STRING);
-
-        if (blockId != null) {
-            // Логика ломания мебели
-            furnitureManager.removeFurniture(interaction);
-        }
+        // Шкафы нельзя ломать ударами - только через демонтаж в GUI
     }
 
     /**
      * Обработка ПКМ по стандартной мебели.
+     * Открывает меню демонтажа.
      */
     private void handleStandardInteraction(Player player, Interaction interaction) {
         String blockId = interaction.getPersistentDataContainer().get(
@@ -199,14 +170,9 @@ public class FurnitureListener implements Listener {
 
     /**
      * Обработка ЛКМ по стандартной мебели.
+     * Стандартную мебель нельзя ломать ударами - только через демонтаж в GUI.
      */
     private void handleStandardDamage(Player player, Interaction interaction, double damage) {
-        String blockId = interaction.getPersistentDataContainer().get(
-                new NamespacedKey(plugin, "block_id"), PersistentDataType.STRING);
-
-        if (blockId != null) {
-            // Логика ломания мебели
-            furnitureManager.removeFurniture(interaction);
-        }
+        // Стандартную мебель нельзя ломать ударами - только через демонтаж в GUI
     }
 }

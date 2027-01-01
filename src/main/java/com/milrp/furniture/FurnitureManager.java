@@ -37,9 +37,13 @@ public class FurnitureManager {
      * @param location место установки
      * @param size размеры (ширина x высота x глубина)
      * @param facing направление (0-3: север, восток, юг, запад)
+     * @param offsetX смещение по X
+     * @param offsetY смещение по Y
+     * @param offsetZ смещение по Z
+     * @param scale масштаб модели
      * @return ItemDisplay сущность (визуал)
      */
-    public ItemDisplay createFurniture(BlockData blockData, Location location, Vector3f size, int facing) {
+    public ItemDisplay createFurniture(BlockData blockData, Location location, Vector3f size, int facing, float offsetX, float offsetY, float offsetZ, float scale) {
         if (blockData == null) return null;
 
         // Нормализация размера: минимальные значения 0.3
@@ -49,25 +53,27 @@ public class FurnitureManager {
 
         location.setYaw(facing * 90f);
 
-        // Устанавливаем физический блок (для коллизии - необязательно, Interaction сам создает хитбокс)
-        Location noteBlockLoc = location.clone().add(0.5, 0, 0.5);
-        noteBlockLoc.getBlock().setType(Material.NOTE_BLOCK);
+        // Для SEAT/TABLE/CABINET НЕ ставим NOTE_BLOCK - используем только Interaction + ItemDisplay
+        // Базовая точка: центр нижней грани блока (0.5, 0.0, 0.5)
 
         // Создаем ItemDisplay для визуала
-        Location displayLoc = noteBlockLoc.clone().add(0.5, 0.5, 0.5);
+        // Позиция: базовая точка + смещение
+        Location displayLoc = location.clone().add(0.5 + offsetX, offsetY, 0.5 + offsetZ);
+        
+        // Поворот ItemDisplay по направлению взгляда игрока (кратный 90 градусам)
         displayLoc.setYaw(location.getYaw());
         displayLoc.setPitch(location.getPitch());
 
         String blockId = blockData.id();
 
-        ItemDisplay display = noteBlockLoc.getWorld().spawn(displayLoc, ItemDisplay.class, d -> {
+        ItemDisplay display = location.getWorld().spawn(displayLoc, ItemDisplay.class, d -> {
             d.setItemStack(plugin.getConfigManager().buildItem(blockId, 1));
             
-            // Масштабируем модель, но Interaction-сущность создается отдельно
+            // Масштабируем модель с учетом пользовательского масштаба
             d.setTransformation(new Transformation(
                     new Vector3f(0, 0, 0),
                     new AxisAngle4f(0, 0, 0, 1),
-                    new Vector3f(1.002f, 1.002f, 1.002f),
+                    new Vector3f(scale * 1.002f, scale * 1.002f, scale * 1.002f),
                     new AxisAngle4f(0, 0, 0, 1)
             ));
             
@@ -94,10 +100,11 @@ public class FurnitureManager {
         });
 
         // Создаем Interaction-сущность для кастомного хитбокса
-        Location interactionLoc = location.clone().add(0.5, height / 2, 0.5);
+        // Позиция: базовая точка + смещение по Y (половина высоты)
+        Location interactionLoc = location.clone().add(0.5 + offsetX, offsetY + height / 2, 0.5 + offsetZ);
         interactionLoc.setYaw(facing * 90f);
         
-        Interaction interaction = noteBlockLoc.getWorld().spawn(interactionLoc, Interaction.class, i -> {
+        Interaction interaction = location.getWorld().spawn(interactionLoc, Interaction.class, i -> {
             i.setInteractionWidth(width);
             i.setInteractionHeight(height);
             
@@ -129,6 +136,13 @@ public class FurnitureManager {
     }
 
     /**
+     * Перегрузка createFurniture без дополнительных параметров (для обратной совместимости).
+     */
+    public ItemDisplay createFurniture(BlockData blockData, Location location, Vector3f size, int facing) {
+        return createFurniture(blockData, location, size, facing, 0.0f, 0.0f, 0.0f, 1.0f);
+    }
+
+    /**
      * Создает скамейку/сиденье с использованием Interaction-сущности.
      * 
      * @param blockData данные блока
@@ -143,7 +157,15 @@ public class FurnitureManager {
         float height = 0.45f; // Низкое сиденье
         float depth = 0.6f; // Глубина сиденья
         
-        ItemDisplay display = createFurniture(blockData, location, new Vector3f(width, height, depth), 0);
+        // Получаем параметры смещения и масштаба из конфига
+        org.bukkit.configuration.ConfigurationSection blockSec = 
+            plugin.getConfig().getConfigurationSection("blocks." + blockData.id());
+        float offsetX = blockSec != null ? (float) blockSec.getDouble("offset_x", 0.0) : 0.0f;
+        float offsetY = blockSec != null ? (float) blockSec.getDouble("offset_y", 0.0) : 0.0f;
+        float offsetZ = blockSec != null ? (float) blockSec.getDouble("offset_z", 0.0) : 0.0f;
+        float scale = blockSec != null ? (float) blockSec.getDouble("scale", 1.0) : 1.0f;
+        
+        ItemDisplay display = createFurniture(blockData, location, new Vector3f(width, height, depth), 0, offsetX, offsetY, offsetZ, scale);
         
         if (display != null) {
             display.getPersistentDataContainer().set(
@@ -184,7 +206,15 @@ public class FurnitureManager {
         float height = 0.8f; // Высота стола
         float depth = 0.8f; // Глубина стола
         
-        ItemDisplay display = createFurniture(blockData, location, new Vector3f(width, height, depth), 0);
+        // Получаем параметры смещения и масштаба из конфига
+        org.bukkit.configuration.ConfigurationSection blockSec = 
+            plugin.getConfig().getConfigurationSection("blocks." + blockData.id());
+        float offsetX = blockSec != null ? (float) blockSec.getDouble("offset_x", 0.0) : 0.0f;
+        float offsetY = blockSec != null ? (float) blockSec.getDouble("offset_y", 0.0) : 0.0f;
+        float offsetZ = blockSec != null ? (float) blockSec.getDouble("offset_z", 0.0) : 0.0f;
+        float scale = blockSec != null ? (float) blockSec.getDouble("scale", 1.0) : 1.0f;
+        
+        ItemDisplay display = createFurniture(blockData, location, new Vector3f(width, height, depth), 0, offsetX, offsetY, offsetZ, scale);
         
         if (display != null) {
             display.getPersistentDataContainer().set(
@@ -226,7 +256,15 @@ public class FurnitureManager {
         float depth = 0.5f; // Мелкий
         int facing = 0; // Фиксированное направление для шкафов
         
-        ItemDisplay display = createFurniture(blockData, location, new Vector3f(width, h, depth), facing);
+        // Получаем параметры смещения и масштаба из конфига
+        org.bukkit.configuration.ConfigurationSection blockSec = 
+            plugin.getConfig().getConfigurationSection("blocks." + blockData.id());
+        float offsetX = blockSec != null ? (float) blockSec.getDouble("offset_x", 0.0) : 0.0f;
+        float offsetY = blockSec != null ? (float) blockSec.getDouble("offset_y", 0.0) : 0.0f;
+        float offsetZ = blockSec != null ? (float) blockSec.getDouble("offset_z", 0.0) : 0.0f;
+        float scale = blockSec != null ? (float) blockSec.getDouble("scale", 1.0) : 1.0f;
+        
+        ItemDisplay display = createFurniture(blockData, location, new Vector3f(width, h, depth), facing, offsetX, offsetY, offsetZ, scale);
         
         if (display != null) {
             display.getPersistentDataContainer().set(

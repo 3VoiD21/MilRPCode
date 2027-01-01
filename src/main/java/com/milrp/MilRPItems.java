@@ -26,6 +26,7 @@ import org.bukkit.entity.HumanEntity;
 import org.bukkit.entity.Interaction;
 import org.bukkit.entity.ItemDisplay;
 import org.bukkit.entity.Player;
+import org.bukkit.util.Vector;
 import org.bukkit.event.block.BlockBreakEvent;
 import org.bukkit.inventory.*;
 import org.bukkit.inventory.meta.ItemMeta;
@@ -39,6 +40,7 @@ import net.kyori.adventure.key.Key;
 
 import java.util.*;
 import java.util.stream.Collectors;
+import java.util.UUID;
 
 public class MilRPItems extends JavaPlugin {
 
@@ -230,6 +232,7 @@ public class MilRPItems extends JavaPlugin {
         configManager = new ConfigManager(this);
         actionExecutor = new ActionExecutor(this);
         milRPCommand = new MilRPCommand(this, configManager);
+        furnitureManager = new FurnitureManager(this);
         blockListener = new BlockListener(this, configManager);
         itemUseListener = new ItemUseListener(this, configManager, actionExecutor);
         menuListener = new MenuListener(this, configManager);
@@ -642,12 +645,29 @@ public class MilRPItems extends JavaPlugin {
      * Убирает структурный блок (NOTE_BLOCK/BARRIER), относящийся к данному дисплею.
      * Ищет блоки в радиусе ~1 блока от дисплея и удаляет только те, рядом с центром
      * которых есть ItemDisplay с тем же block_id, чтобы не задеть чужие блоки.
+     * Также удаляет связанные Interaction-сущности для мебели нестандартного размера.
      */
     public void removeStructure(ItemDisplay display, String blockId) {
         if (display == null || blockId == null) return;
         World world = display.getWorld();
         Location base = display.getLocation();
         NamespacedKey key = new NamespacedKey(this, "block_id");
+        
+        // Удаляем Interaction-сущность, если есть
+        String interactionId = display.getPersistentDataContainer().get(
+                new NamespacedKey(this, "interaction_id"), PersistentDataType.STRING);
+        if (interactionId != null) {
+            try {
+                UUID uuid = UUID.fromString(interactionId);
+                Entity entity = world.getEntity(uuid);
+                if (entity != null && entity.isValid()) {
+                    entity.remove();
+                }
+            } catch (IllegalArgumentException e) {
+                // Неверный UUID, игнорируем
+            }
+        }
+        
         int cx = base.getBlockX(), cy = base.getBlockY(), cz = base.getBlockZ();
         for (int x = -1; x <= 1; x++) {
             for (int y = -1; y <= 1; y++) {

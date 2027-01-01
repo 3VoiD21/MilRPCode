@@ -79,36 +79,52 @@ public class BlockListener implements Listener {
             org.bukkit.configuration.ConfigurationSection blockSec = 
                 plugin.getConfig().getConfigurationSection("blocks." + finalId);
             
+            // Получаем параметры смещения и масштаба
+            float offsetX = blockSec != null ? (float) blockSec.getDouble("offset_x", 0.0) : 0.0f;
+            float offsetY = blockSec != null ? (float) blockSec.getDouble("offset_y", 0.0) : 0.0f;
+            float offsetZ = blockSec != null ? (float) blockSec.getDouble("offset_z", 0.0) : 0.0f;
+            float scale = blockSec != null ? (float) blockSec.getDouble("scale", 1.0) : 1.0f;
+            
             if (blockSec != null) {
                 // Проверяем специальные типы мебели
                 String furnitureType = blockSec.getString("furniture_type");
                 
-                if ("SEAT".equals(furnitureType)) {
-                    float length = (float) blockSec.getDouble("length", 1.0);
-                    // Создаем скамейку через FurnitureManager
-                    furnitureManager.createSeat(configManager.getBlock(finalId), finalLoc, length);
+                // Для STANDARD мебели используем NOTE_BLOCK для физики
+                if ("STANDARD".equals(furnitureType) || furnitureType == null) {
+                    // Стандартная обработка (1x1x1 блок с физикой)
+                    Location noteBlockLoc = finalLoc.clone().add(0.5, 0, 0.5);
+                    noteBlockLoc.getBlock().setType(Material.NOTE_BLOCK);
+
+                    // Применяем смещение к ItemDisplay
+                    Location displayLoc = noteBlockLoc.clone().add(0.5 + offsetX, offsetY, 0.5 + offsetZ);
+                    displayLoc.setYaw(finalLoc.getYaw());
+                    displayLoc.setPitch(finalLoc.getPitch());
+
+                    ItemDisplay display = noteBlockLoc.getWorld().spawn(displayLoc, ItemDisplay.class, d -> {
+                        d.setItemStack(configManager.buildItem(finalId, 1));
+                        d.setTransformation(new Transformation(
+                                new Vector3f(0, 0, 0),
+                                new AxisAngle4f(0, 0, 0, 1),
+                                new Vector3f(scale * 1.002f, scale * 1.002f, scale * 1.002f),
+                                new AxisAngle4f(0, 0, 0, 1)
+                        ));
+                        d.getPersistentDataContainer().set(
+                                new NamespacedKey(plugin, "item"), PersistentDataType.BYTE_ARRAY, original);
+                        d.getPersistentDataContainer().set(
+                                new NamespacedKey(plugin, "block_id"), PersistentDataType.STRING, finalId);
+                    });
                     return;
-                } else if ("TABLE".equals(furnitureType)) {
-                    float length = (float) blockSec.getDouble("length", 2.0);
-                    // Создаем стол через FurnitureManager
-                    furnitureManager.createTable(configManager.getBlock(finalId), finalLoc, length);
-                    return;
-                } else if ("CABINET".equals(furnitureType)) {
-                    float cabinetHeight = (float) blockSec.getDouble("height", 2.0);
-                    // Создаем шкаф через FurnitureManager
-                    furnitureManager.createCabinet(configManager.getBlock(finalId), finalLoc, cabinetHeight);
+                } else {
+                    // Для SEAT/TABLE/CABINET используем только Interaction + ItemDisplay (без NOTE_BLOCK)
+                    float width = (float) blockSec.getDouble("width", 1.0);
+                    float height = (float) blockSec.getDouble("height", 1.0);
+                    float depth = (float) blockSec.getDouble("depth", 1.0);
+                    int facing = blockSec.getInt("facing", 0);
+                    
+                    furnitureManager.createFurniture(configManager.getBlock(finalId), finalLoc, 
+                        new Vector3f(width, height, depth), facing, offsetX, offsetY, offsetZ, scale);
                     return;
                 }
-                
-                // Пользовательские размеры
-                float width = (float)blockSec.getDouble("width", 1.0);
-                float height = (float)blockSec.getDouble("height", 1.0);
-                float depth = (float)blockSec.getDouble("depth", 1.0);
-                int facing = blockSec.getInt("facing", 0);
-                
-                furnitureManager.createFurniture(configManager.getBlock(finalId), finalLoc, 
-                    new Vector3f(width, height, depth), facing);
-                return;
             }
             
             // Стандартная обработка (1x1x1 блок)

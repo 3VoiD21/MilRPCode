@@ -117,6 +117,10 @@ blocks:
     rows: 2
     furniture_type: "TABLE"
     length: 3.0
+    offset_x: 0.0
+    offset_y: 0.0
+    offset_z: 0.0
+    scale: 1.0
     hits: 3
 
   wide_seat:
@@ -127,6 +131,10 @@ blocks:
     rows: 2
     furniture_type: "SEAT"
     length: 2.5
+    offset_x: 0.0
+    offset_y: 0.0
+    offset_z: 0.0
+    scale: 1.0
     hits: 2
 
   tall_cabinet:
@@ -137,6 +145,10 @@ blocks:
     rows: 3
     furniture_type: "CABINET"
     height: 2.5
+    offset_x: 0.0
+    offset_y: 0.0
+    offset_z: 0.0
+    scale: 1.0
     hits: 4
 
   custom_furniture:
@@ -150,6 +162,54 @@ blocks:
     height: 0.9
     depth: 1.2
     facing: 0
+    offset_x: 0.0
+    offset_y: 0.0
+    offset_z: 0.0
+    scale: 1.0
+    hits: 3
+
+  # Примеры мебели с настраиваемыми параметрами
+
+  custom_table:
+    name: "&6Кастомный стол"
+    model: "milrp:custom_table"
+    action: "MENU"
+    menu_items: []
+    rows: 2
+    furniture_type: "TABLE"
+    length: 2.5
+    offset_x: 0.0
+    offset_y: 0.0
+    offset_z: 0.0
+    scale: 1.0
+    hits: 3
+
+  custom_seat:
+    name: "&7Кастомная скамейка"
+    model: "milrp:custom_seat"
+    action: "MENU"
+    menu_items: []
+    rows: 2
+    furniture_type: "SEAT"
+    length: 2.0
+    offset_x: 0.0
+    offset_y: 0.0
+    offset_z: 0.0
+    scale: 1.0
+    hits: 2
+
+  custom_cabinet:
+    name: "&eКастомный шкаф"
+    model: "milrp:custom_cabinet"
+    action: "MENU"
+    menu_items: []
+    rows: 3
+    furniture_type: "CABINET"
+    height: 2.0
+    offset_x: 0.0
+    offset_y: 0.0
+    offset_z: 0.0
+    scale: 1.0
     hits: 3
 
 weapons:

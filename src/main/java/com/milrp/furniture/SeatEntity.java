@@ -6,8 +6,6 @@ import org.bukkit.entity.Player;
 import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
 
-import java.util.UUID;
-
 /**
  * Реализация кастомной сущности для скамейки.
  * Добавляет механику сидения через passenger-систему.
