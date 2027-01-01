@@ -1,6 +1,7 @@
 package com.milrp.commands;
 
 import com.milrp.MilRPItems;
+import com.milrp.data.GunData;
 import com.milrp.managers.ConfigManager;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Location;
