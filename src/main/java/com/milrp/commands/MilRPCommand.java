@@ -111,72 +111,71 @@ public class MilRPCommand implements org.bukkit.command.CommandExecutor, org.buk
             }
             
             GunData gun = configManager.getGun(weaponId);
-            Object newValue = null;
             
             try {
                 switch (param) {
                     case "damage" -> {
                         double val = Double.parseDouble(value);
-                        newValue = gun.setDamage(val);
+                        gun.setDamage(val);
                         p.sendMessage(Component.text("&aУрон изменён на: " + val));
                     }
                     case "speed" -> {
                         double val = Double.parseDouble(value);
-                        newValue = gun.setBulletSpeed(val);
+                        gun.setBulletSpeed(val);
                         p.sendMessage(Component.text("&aСкорость снарядов изменена на: " + val));
                     }
                     case "spread" -> {
                         double val = Double.parseDouble(value);
-                        newValue = gun.setSpread(val);
+                        gun.setSpread(val);
                         p.sendMessage(Component.text("&aРазброс изменён на: " + val));
                     }
                     case "aimspread" -> {
                         double val = Double.parseDouble(value);
-                        newValue = gun.setAimSpread(val);
+                        gun.setAimSpread(val);
                         p.sendMessage(Component.text("&aРазброс при прицеливании изменён на: " + val));
                     }
                     case "recoil" -> {
                         double val = Double.parseDouble(value);
-                        newValue = gun.setRecoil(val);
+                        gun.setRecoil(val);
                         p.sendMessage(Component.text("&aОтдача изменена на: " + val));
                     }
                     case "firerate" -> {
                         int val = Integer.parseInt(value);
-                        newValue = gun.setFireRate(val);
+                        gun.setFireRate(val);
                         p.sendMessage(Component.text("&aСкорострельность изменена на: " + val));
                     }
                     case "magsize" -> {
                         int val = Integer.parseInt(value);
-                        newValue = gun.setMagSize(val);
+                        gun.setMagSize(val);
                         p.sendMessage(Component.text("&aВместимость магазина изменена на: " + val));
                     }
                     case "reloadtime" -> {
                         double val = Double.parseDouble(value);
-                        newValue = gun.setReloadTime(val);
+                        gun.setReloadTime(val);
                         p.sendMessage(Component.text("&aВремя перезарядки изменено на: " + val + " сек"));
                     }
                     case "range" -> {
                         double val = Double.parseDouble(value);
-                        newValue = gun.setRange(val);
+                        gun.setRange(val);
                         p.sendMessage(Component.text("&aДальность изменена на: " + val + " блоков"));
                     }
                     case "headshot" -> {
                         double val = Double.parseDouble(value);
-                        newValue = gun.setHeadshotMultiplier(val);
+                        gun.setHeadshotMultiplier(val);
                         p.sendMessage(Component.text("&aМножитель хедшота изменён на: " + val));
                     }
                     case "zoom" -> {
                         int val = Integer.parseInt(value);
-                        newValue = gun.setZoomLevel(val);
+                        gun.setZoomLevel(val);
                         p.sendMessage(Component.text("&aУровень зума изменён на: " + val));
                     }
                     case "gravity" -> {
                         boolean val = Boolean.parseBoolean(value);
-                        newValue = gun.setGravity(val);
+                        gun.setGravity(val);
                         p.sendMessage(Component.text("&aГравитация снарядов изменена на: " + val));
                     }
                     case "sound" -> {
-                        newValue = gun.setShootSound(value);
+                        gun.setShootSound(value);
                         p.sendMessage(Component.text("&aЗвук выстрока изменён на: " + value));
                     }
                     default -> {
