@@ -3,10 +3,12 @@ package com.milrp.commands;
 import com.milrp.MilRPItems;
 import com.milrp.api.IconAPI;
 import com.milrp.data.GunData;
+import com.milrp.furniture.FurnitureManager;
 import com.milrp.managers.ConfigManager;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Location;
 import org.bukkit.entity.Entity;
+import org.bukkit.entity.Interaction;
 import org.bukkit.entity.ItemDisplay;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
@@ -108,6 +110,20 @@ public class MilRPCommand implements org.bukkit.command.CommandExecutor, org.buk
                 }
             }
             p.sendMessage(Component.text("Блоки рядом удалены."));
+            return true;
+        }
+
+        if (args.length == 1 && args[0].equalsIgnoreCase("removeinteraction")) {
+            // Удаление Interaction-сущностей мебели в радиусе 3 блоков
+            FurnitureManager furnitureManager = plugin.getFurnitureManager();
+            int removed = 0;
+            for (Entity en : p.getNearbyEntities(3, 3, 3)) {
+                if (en instanceof Interaction interaction && plugin.isFurniture(en)) {
+                    furnitureManager.removeFurniture(interaction);
+                    removed++;
+                }
+            }
+            p.sendMessage(Component.text("Удалено Interaction-сущностей: " + removed));
             return true;
         }
 
@@ -234,7 +250,7 @@ public class MilRPCommand implements org.bukkit.command.CommandExecutor, org.buk
             return true;
         }
 
-        p.sendMessage(Component.text("/milrp menu | /milrp give <id> [кол-во] | /milrp reissue | /milrp removeblock | /milrp reload | /milrp setweapon <id> <param> <value> | /milrp getweapon <id> | /milrp icon <subcommand>"));
+        p.sendMessage(Component.text("/milrp menu | /milrp give <id> [кол-во] | /milrp reissue | /milrp removeblock | /milrp removeinteraction | /milrp reload | /milrp setweapon <id> <param> <value> | /milrp getweapon <id> | /milrp icon <subcommand>"));
         return true;
     }
     
@@ -287,7 +303,7 @@ public class MilRPCommand implements org.bukkit.command.CommandExecutor, org.buk
         List<String> options = new ArrayList<>();
         
         if (args.length == 1) {
-            options.addAll(Arrays.asList("menu", "give", "reissue", "removeblock", "reload", "setweapon", "getweapon", "icon"));
+            options.addAll(Arrays.asList("menu", "give", "reissue", "removeblock", "removeinteraction", "reload", "setweapon", "getweapon", "icon"));
         } else if (args.length == 2) {
             if (args[0].equalsIgnoreCase("give")) {
                 for (String id : configManager.getItemsCache().keySet()) {

@@ -1,0 +1,388 @@
+package com.milrp.furniture;
+
+import com.milrp.MilRPItems;
+import com.milrp.data.BlockData;
+import org.bukkit.Location;
+import org.bukkit.Material;
+import org.bukkit.entity.Interaction;
+import org.bukkit.entity.ItemDisplay;
+import org.bukkit.util.Transformation;
+import org.joml.Vector3f;
+import org.joml.AxisAngle4f;
+import org.bukkit.persistence.PersistentDataType;
+import org.bukkit.NamespacedKey;
+
+import java.util.HashMap;
+import java.util.Map;
+import java.util.UUID;
+
+/**
+ * Менеджер мебели нестандартного размера.
+ * Использует Interaction-сущности (Paper API 26.4) для кастомных хитбоксов.
+ */
+public class FurnitureManager {
+
+    private final MilRPItems plugin;
+    private final Map<UUID, FurnitureEntity> furnitureEntities = new HashMap<>();
+
+    public FurnitureManager(MilRPItems plugin) {
+        this.plugin = plugin;
+    }
+
+    /**
+     * Создает мебель нестандартного размера с использованием Interaction-сущности.
+     * 
+     * @param blockData данные блока из конфига
+     * @param location место установки
+     * @param size размеры (ширина x высота x глубина)
+     * @param facing направление (0-3: север, восток, юг, запад)
+     * @return ItemDisplay сущность (визуал)
+     */
+    public ItemDisplay createFurniture(BlockData blockData, Location location, Vector3f size, int facing) {
+        if (blockData == null) return null;
+
+        // Нормализация размера: минимальные значения 0.3
+        float width = Math.max(0.3f, size.x());
+        float height = Math.max(0.3f, size.y());
+        float depth = Math.max(0.3f, size.z());
+
+        location.setYaw(facing * 90f);
+
+        // Устанавливаем физический блок (для коллизии - необязательно, Interaction сам создает хитбокс)
+        Location noteBlockLoc = location.clone().add(0.5, 0, 0.5);
+        noteBlockLoc.getBlock().setType(Material.NOTE_BLOCK);
+
+        // Создаем ItemDisplay для визуала
+        Location displayLoc = noteBlockLoc.clone().add(0.5, 0.5, 0.5);
+        displayLoc.setYaw(location.getYaw());
+        displayLoc.setPitch(location.getPitch());
+
+        String blockId = blockData.id();
+
+        ItemDisplay display = noteBlockLoc.getWorld().spawn(displayLoc, ItemDisplay.class, d -> {
+            d.setItemStack(plugin.getConfigManager().buildItem(blockId, 1));
+            
+            // Масштабируем модель, но Interaction-сущность создается отдельно
+            d.setTransformation(new Transformation(
+                    new Vector3f(0, 0, 0),
+                    new AxisAngle4f(0, 0, 0, 1),
+                    new Vector3f(1.002f, 1.002f, 1.002f),
+                    new AxisAngle4f(0, 0, 0, 1)
+            ));
+            
+            d.getPersistentDataContainer().set(
+                    new NamespacedKey(plugin, "item"), 
+                    PersistentDataType.BYTE_ARRAY, 
+                    plugin.buildItem(blockId, 1).serializeAsBytes());
+            d.getPersistentDataContainer().set(
+                    new NamespacedKey(plugin, "block_id"), 
+                    PersistentDataType.STRING, 
+                    blockId);
+            d.getPersistentDataContainer().set(
+                    new NamespacedKey(plugin, "furniture_width"), 
+                    PersistentDataType.FLOAT, 
+                    width);
+            d.getPersistentDataContainer().set(
+                    new NamespacedKey(plugin, "furniture_height"), 
+                    PersistentDataType.FLOAT, 
+                    height);
+            d.getPersistentDataContainer().set(
+                    new NamespacedKey(plugin, "furniture_depth"), 
+                    PersistentDataType.FLOAT, 
+                    depth);
+        });
+
+        // Создаем Interaction-сущность для кастомного хитбокса
+        Location interactionLoc = location.clone().add(0.5, height / 2, 0.5);
+        interactionLoc.setYaw(facing * 90f);
+        
+        Interaction interaction = noteBlockLoc.getWorld().spawn(interactionLoc, Interaction.class, i -> {
+            i.setInteractionWidth(width);
+            i.setInteractionHeight(height);
+            
+            i.getPersistentDataContainer().set(
+                    new NamespacedKey(plugin, "block_id"), 
+                    PersistentDataType.STRING, 
+                    blockId);
+            i.getPersistentDataContainer().set(
+                    new NamespacedKey(plugin, "furniture_type"), 
+                    PersistentDataType.STRING, 
+                    FurnitureType.STANDARD.name());
+            i.getPersistentDataContainer().set(
+                    new NamespacedKey(plugin, "furniture_width"), 
+                    PersistentDataType.FLOAT, 
+                    width);
+            i.getPersistentDataContainer().set(
+                    new NamespacedKey(plugin, "furniture_height"), 
+                    PersistentDataType.FLOAT, 
+                    height);
+        });
+
+        // Связываем ItemDisplay с Interaction
+        display.getPersistentDataContainer().set(
+                new NamespacedKey(plugin, "interaction_id"), 
+                PersistentDataType.STRING, 
+                String.valueOf(interaction.getUniqueId()));
+
+        return display;
+    }
+
+    /**
+     * Создает скамейку/сиденье с использованием Interaction-сущности.
+     * 
+     * @param blockData данные блока
+     * @param location место установки
+     * @param length длина скамейки
+     * @return ItemDisplay сущность
+     */
+    public ItemDisplay createSeat(BlockData blockData, Location location, float length) {
+        if (blockData == null) return null;
+        
+        float width = Math.max(0.8f, Math.min(length, 3.0f)); // 0.8-3.0 блоков
+        float height = 0.45f; // Низкое сиденье
+        float depth = 0.6f; // Глубина сиденья
+        
+        ItemDisplay display = createFurniture(blockData, location, new Vector3f(width, height, depth), 0);
+        
+        if (display != null) {
+            display.getPersistentDataContainer().set(
+                    new NamespacedKey(plugin, "furniture_type"), 
+                    PersistentDataType.STRING, 
+                    FurnitureType.SEAT.name());
+            
+            // Находим связанную Interaction-сущность
+            String interactionId = display.getPersistentDataContainer().get(
+                    new NamespacedKey(plugin, "interaction_id"), PersistentDataType.STRING);
+            if (interactionId != null) {
+                UUID uuid = UUID.fromString(interactionId);
+                Interaction interaction = (Interaction) display.getWorld().getEntity(uuid);
+                if (interaction != null) {
+                    interaction.getPersistentDataContainer().set(
+                            new NamespacedKey(plugin, "furniture_type"), 
+                            PersistentDataType.STRING, 
+                            FurnitureType.SEAT.name());
+                }
+            }
+        }
+        
+        return display;
+    }
+
+    /**
+     * Создает длинный стол с использованием Interaction-сущности.
+     * 
+     * @param blockData данные блока
+     * @param location место установки
+     * @param length длина стола
+     * @return ItemDisplay сущность
+     */
+    public ItemDisplay createTable(BlockData blockData, Location location, float length) {
+        if (blockData == null) return null;
+        
+        float width = Math.max(1.0f, Math.min(length, 4.0f)); // 1.0-4.0 блоков
+        float height = 0.8f; // Высота стола
+        float depth = 0.8f; // Глубина стола
+        
+        ItemDisplay display = createFurniture(blockData, location, new Vector3f(width, height, depth), 0);
+        
+        if (display != null) {
+            display.getPersistentDataContainer().set(
+                    new NamespacedKey(plugin, "furniture_type"), 
+                    PersistentDataType.STRING, 
+                    FurnitureType.TABLE.name());
+            
+            // Обновляем Interaction-сущность
+            String interactionId = display.getPersistentDataContainer().get(
+                    new NamespacedKey(plugin, "interaction_id"), PersistentDataType.STRING);
+            if (interactionId != null) {
+                UUID uuid = UUID.fromString(interactionId);
+                Interaction interaction = (Interaction) display.getWorld().getEntity(uuid);
+                if (interaction != null) {
+                    interaction.getPersistentDataContainer().set(
+                            new NamespacedKey(plugin, "furniture_type"), 
+                            PersistentDataType.STRING, 
+                            FurnitureType.TABLE.name());
+                }
+            }
+        }
+        
+        return display;
+    }
+
+    /**
+     * Создает узкий шкаф/стеллаж с использованием Interaction-сущности.
+     * 
+     * @param blockData данные блока
+     * @param location место установки
+     * @param height высота шкафа
+     * @return ItemDisplay сущность
+     */
+    public ItemDisplay createCabinet(BlockData blockData, Location location, float height) {
+        if (blockData == null) return null;
+        
+        float width = 0.6f; // Узкий
+        float h = Math.max(1.0f, Math.min(height, 3.0f)); // 1.0-3.0 блоков
+        float depth = 0.5f; // Мелкий
+        int facing = 0; // Фиксированное направление для шкафов
+        
+        ItemDisplay display = createFurniture(blockData, location, new Vector3f(width, h, depth), facing);
+        
+        if (display != null) {
+            display.getPersistentDataContainer().set(
+                    new NamespacedKey(plugin, "furniture_type"), 
+                    PersistentDataType.STRING, 
+                    FurnitureType.CABINET.name());
+            
+            // Обновляем Interaction-сущность
+            String interactionId = display.getPersistentDataContainer().get(
+                    new NamespacedKey(plugin, "interaction_id"), PersistentDataType.STRING);
+            if (interactionId != null) {
+                UUID uuid = UUID.fromString(interactionId);
+                Interaction interaction = (Interaction) display.getWorld().getEntity(uuid);
+                if (interaction != null) {
+                    interaction.getPersistentDataContainer().set(
+                            new NamespacedKey(plugin, "furniture_type"), 
+                            PersistentDataType.STRING, 
+                            FurnitureType.CABINET.name());
+                }
+            }
+        }
+        
+        return display;
+    }
+
+    /**
+     * Получает размеры мебели по ItemDisplay.
+     */
+    public FurnitureDimensions getFurnitureDimensions(org.bukkit.entity.Entity entity) {
+        if (entity == null) {
+            return FurnitureDimensions.STANDARD;
+        }
+        
+        var pdc = entity.getPersistentDataContainer();
+        float width = pdc.getOrDefault(
+                new NamespacedKey(plugin, "furniture_width"),
+                PersistentDataType.FLOAT, 1.0f);
+        float height = pdc.getOrDefault(
+                new NamespacedKey(plugin, "furniture_height"),
+                PersistentDataType.FLOAT, 1.0f);
+        float depth = pdc.getOrDefault(
+                new NamespacedKey(plugin, "furniture_depth"),
+                PersistentDataType.FLOAT, 1.0f);
+        
+        return new FurnitureDimensions(width, height, depth);
+    }
+
+    /**
+     * Получает тип мебели.
+     */
+    public FurnitureType getFurnitureType(org.bukkit.entity.Entity entity) {
+        if (entity == null) {
+            return FurnitureType.STANDARD;
+        }
+        
+        var pdc = entity.getPersistentDataContainer();
+        String typeStr = pdc.get(
+                new NamespacedKey(plugin, "furniture_type"),
+                PersistentDataType.STRING);
+        
+        if (typeStr == null) return FurnitureType.STANDARD;
+        
+        try {
+            return FurnitureType.valueOf(typeStr);
+        } catch (IllegalArgumentException e) {
+            return FurnitureType.STANDARD;
+        }
+    }
+
+    /**
+     * Проверяет, является ли сущность кастомной мебелью.
+     */
+    public boolean isFurniture(org.bukkit.entity.Entity entity) {
+        if (entity == null) return false;
+        var pdc = entity.getPersistentDataContainer();
+        return pdc.has(new NamespacedKey(plugin, "furniture_type")) || 
+               pdc.has(new NamespacedKey(plugin, "block_id"));
+    }
+
+    /**
+     * Регистрирует кастомную сущность мебели.
+     */
+    public void registerFurnitureEntity(FurnitureEntity entity) {
+        furnitureEntities.put(entity.getUniqueId(), entity);
+    }
+
+    /**
+     * Удаляет зарегистрированную сущность мебели.
+     */
+    public void unregisterFurnitureEntity(UUID uuid) {
+        furnitureEntities.remove(uuid);
+    }
+
+    /**
+     * Получает зарегистрированную сущность по UUID.
+     */
+    public FurnitureEntity getFurnitureEntity(UUID uuid) {
+        return furnitureEntities.get(uuid);
+    }
+
+    /**
+     * Удаление мебели.
+     */
+    public void removeFurniture(org.bukkit.entity.Entity entity) {
+        if (entity == null || !entity.isValid()) return;
+        
+        // Получаем Interaction-сущность
+        var pdc = entity.getPersistentDataContainer();
+        String interactionId = pdc.get(new NamespacedKey(plugin, "interaction_id"), PersistentDataType.STRING);
+        
+        if (interactionId != null) {
+            UUID uuid = UUID.fromString(interactionId);
+            org.bukkit.entity.Entity interaction = entity.getWorld().getEntity(uuid);
+            if (interaction != null) {
+                interaction.remove();
+            }
+        }
+        
+        // Удаляем ItemDisplay
+        entity.remove();
+        
+        // Очищаем физический блок
+        Location loc = entity.getLocation().clone().add(0, -0.5, 0);
+        loc.getBlock().setType(Material.AIR);
+    }
+
+    /**
+     * Типы мебели.
+     */
+    public enum FurnitureType {
+        STANDARD,    // Обычный блок (1x1x1)
+        SEAT,        // Сиденье/скамейка (низкое)
+        TABLE,       // Стол (широкое, низкое)
+        CABINET      // Шкаф/стеллаж (высокое, узкое)
+    }
+
+    /**
+     * Размеры мебели.
+     */
+    public static class FurnitureDimensions {
+        private final float width;
+        private final float height;
+        private final float depth;
+
+        public FurnitureDimensions(float width, float height, float depth) {
+            this.width = width;
+            this.height = height;
+            this.depth = depth;
+        }
+
+        public float width() { return width; }
+        public float height() { return height; }
+        public float depth() { return depth; }
+
+        public static final FurnitureDimensions STANDARD = new FurnitureDimensions(1.0f, 1.0f, 1.0f);
+        public static final FurnitureDimensions SEAT = new FurnitureDimensions(1.0f, 0.45f, 0.6f);
+        public static final FurnitureDimensions TABLE = new FurnitureDimensions(2.0f, 0.8f, 0.8f);
+        public static final FurnitureDimensions CABINET = new FurnitureDimensions(0.6f, 2.0f, 0.5f);
+    }
+}

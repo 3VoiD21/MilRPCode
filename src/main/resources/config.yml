@@ -107,6 +107,51 @@ blocks:
     rows: 2
     hits: 1
 
+  # Мебель нестандартного размера с использованием Interaction-сущностей (Paper API 26.4)
+
+  long_table:
+    name: "&6Длинный стол"
+    model: "milrp:long_table"
+    action: "MENU"
+    menu_items: []
+    rows: 2
+    furniture_type: "TABLE"
+    length: 3.0
+    hits: 3
+
+  wide_seat:
+    name: "&7Широкая скамейка"
+    model: "milrp:wide_seat"
+    action: "MENU"
+    menu_items: []
+    rows: 2
+    furniture_type: "SEAT"
+    length: 2.5
+    hits: 2
+
+  tall_cabinet:
+    name: "&eВысокий шкаф"
+    model: "milrp:tall_cabinet"
+    action: "MENU"
+    menu_items: []
+    rows: 3
+    furniture_type: "CABINET"
+    height: 2.5
+    hits: 4
+
+  custom_furniture:
+    name: "&dПользовательская мебель"
+    model: "milrp:custom_furniture"
+    action: "MENU"
+    menu_items: []
+    rows: 2
+    furniture_type: "STANDARD"
+    width: 1.5
+    height: 0.9
+    depth: 1.2
+    facing: 0
+    hits: 3
+
 weapons:
   ak74:
     material: IRON_HORSE_ARMOR

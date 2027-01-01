@@ -3,6 +3,9 @@ package com.milrp;
 import com.milrp.api.IconAPI;
 import com.milrp.commands.MilRPCommand;
 import com.milrp.data.GunData;
+import com.milrp.furniture.FurnitureEntity;
+import com.milrp.furniture.FurnitureManager;
+import com.milrp.furniture.FurnitureListener;
 import com.milrp.gui.MenuListener;
 import com.milrp.listeners.BlockListener;
 import com.milrp.listeners.ChatListener;
@@ -19,6 +22,7 @@ import org.bukkit.*;
 import org.bukkit.block.Block;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.HumanEntity;
+import org.bukkit.entity.Interaction;
 import org.bukkit.entity.ItemDisplay;
 import org.bukkit.entity.Player;
 import org.bukkit.event.block.BlockBreakEvent;
@@ -47,7 +51,10 @@ public class MilRPItems extends JavaPlugin {
     private PlayerStateListener playerStateListener;
     private ChatListener chatListener;
     private HUDListener hudListener;
+    private FurnitureListener furnitureListener;
     
+    // Furniture Manager
+    private FurnitureManager furnitureManager;
     // Glyph Manager
     private GlyphManager glyphManager;
     private IconAPI iconAPI;
@@ -133,6 +140,14 @@ public class MilRPItems extends JavaPlugin {
     
     public IconAPI getIconAPI() {
         return iconAPI;
+    }
+    
+    public FurnitureManager getFurnitureManager() {
+        return furnitureManager;
+    }
+    
+    public FurnitureListener getFurnitureListener() {
+        return furnitureListener;
     }
     
     // ===================== ICON REGISTRATION =====================
@@ -239,6 +254,10 @@ public class MilRPItems extends JavaPlugin {
         getServer().getPluginManager().registerEvents(chatListener, this);
         getServer().getPluginManager().registerEvents(hudListener, this);
 
+        // Инициализация Furniture Listener
+        furnitureListener = new FurnitureListener(this, furnitureManager);
+        getServer().getPluginManager().registerEvents(furnitureListener, this);
+        
         getServer().getScheduler().runTaskTimer(this, this::updateAim, 1L, 2L);
         Objects.requireNonNull(getCommand("milrp")).setExecutor(milRPCommand);
         Objects.requireNonNull(getCommand("milrp")).setTabCompleter(milRPCommand);
@@ -327,6 +346,15 @@ public class MilRPItems extends JavaPlugin {
         return item.getItemMeta().getPersistentDataContainer().has(new NamespacedKey(this, "block_id"), PersistentDataType.STRING);
     }
 
+    /**
+     * Проверяет, является ли сущность кастомной мебелью.
+     */
+    public boolean isFurniture(org.bukkit.entity.Entity entity) {
+        if (entity == null || !entity.isValid()) return false;
+        var pdc = entity.getPersistentDataContainer();
+        return pdc.has(new NamespacedKey(this, "block_id")) || pdc.has(new NamespacedKey(this, "furniture_type"));
+    }
+
     public String getBlockId(ItemStack item) {
         String type = configManager.getItemType(item);
         String id = configManager.getItemId(item);
@@ -395,7 +423,17 @@ public class MilRPItems extends JavaPlugin {
             return;
         }
 
-        ItemDisplay display = displayOf(base, blockId);
+        ItemDisplay display = null;
+        
+        // Если base - это Interaction-сущность, ищем связанный ItemDisplay
+        if (base instanceof Interaction interaction) {
+            display = findItemDisplayByInteraction(interaction, blockId);
+        } else if (base instanceof ItemDisplay displayBase) {
+            display = displayBase;
+        } else {
+            display = displayOf(base, blockId);
+        }
+        
         openMenu(p, sec, blockId, display);
     }
 
@@ -528,6 +566,36 @@ public class MilRPItems extends JavaPlugin {
                 return d;
             }
         }
+        return null;
+    }
+
+    /**
+     * Поиск ItemDisplay по связанной Interaction-сущности.
+     * Используется для мебели с использованием Interaction-сущностей.
+     */
+    public ItemDisplay findItemDisplayByInteraction(Interaction interaction, String blockId) {
+        var pdc = interaction.getPersistentDataContainer();
+        String interactionId = pdc.get(new NamespacedKey(this, "interaction_id"), PersistentDataType.STRING);
+        
+        if (interactionId != null) {
+            // Пытаемся найти ItemDisplay по сохраненному UUID
+            Entity entity = interaction.getWorld().getEntity(UUID.fromString(interactionId));
+            if (entity instanceof ItemDisplay d && d.isValid() && 
+                blockId.equals(d.getPersistentDataContainer().get(
+                    new NamespacedKey(this, "block_id"), PersistentDataType.STRING))) {
+                return d;
+            }
+        }
+        
+        // Поиск ItemDisplay по block_id в радиусе
+        Location loc = interaction.getLocation();
+        for (Entity en : loc.getWorld().getNearbyEntities(loc, 0.5, 0.5, 0.5)) {
+            if (en instanceof ItemDisplay d && blockId.equals(d.getPersistentDataContainer().get(
+                    new NamespacedKey(this, "block_id"), PersistentDataType.STRING))) {
+                return d;
+            }
+        }
+        
         return null;
     }
 

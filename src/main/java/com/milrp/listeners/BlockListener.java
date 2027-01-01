@@ -2,11 +2,13 @@ package com.milrp.listeners;
 
 import com.milrp.MilRPItems;
 import com.milrp.data.BlockData;
+import com.milrp.furniture.FurnitureManager;
 import com.milrp.managers.ConfigManager;
 import com.milrp.MilRPItems.Storage;
 import org.bukkit.*;
 import org.bukkit.block.Block;
 import org.bukkit.entity.Entity;
+import org.bukkit.entity.Interaction;
 import org.bukkit.entity.ItemDisplay;
 import org.bukkit.entity.Player;
 import org.bukkit.util.Transformation;
@@ -26,10 +28,16 @@ public class BlockListener implements Listener {
 
     private final MilRPItems plugin;
     private final ConfigManager configManager;
+    private final FurnitureManager furnitureManager;
 
     public BlockListener(MilRPItems plugin, ConfigManager configManager) {
         this.plugin = plugin;
         this.configManager = configManager;
+        this.furnitureManager = new FurnitureManager(plugin);
+    }
+    
+    public FurnitureManager getFurnitureManager() {
+        return furnitureManager;
     }
 
     @EventHandler(ignoreCancelled = true)
@@ -67,6 +75,43 @@ public class BlockListener implements Listener {
             byte[] original = itemInHand.asOne().serializeAsBytes();
             if (finalPlayer.getGameMode() != GameMode.CREATIVE) itemInHand.setAmount(itemInHand.getAmount() - 1);
 
+            // Получаем размеры мебели из конфига (если указаны)
+            org.bukkit.configuration.ConfigurationSection blockSec = 
+                plugin.getConfig().getConfigurationSection("blocks." + finalId);
+            
+            if (blockSec != null) {
+                // Проверяем специальные типы мебели
+                String furnitureType = blockSec.getString("furniture_type");
+                
+                if ("SEAT".equals(furnitureType)) {
+                    float length = blockSec.getFloat("length", 1.0f);
+                    // Создаем скамейку через FurnitureManager
+                    furnitureManager.createSeat(configManager.getBlock(finalId), finalLoc, length);
+                    return;
+                } else if ("TABLE".equals(furnitureType)) {
+                    float length = blockSec.getFloat("length", 2.0f);
+                    // Создаем стол через FurnitureManager
+                    furnitureManager.createTable(configManager.getBlock(finalId), finalLoc, length);
+                    return;
+                } else if ("CABINET".equals(furnitureType)) {
+                    float cabinetHeight = blockSec.getFloat("height", 2.0f);
+                    // Создаем шкаф через FurnitureManager
+                    furnitureManager.createCabinet(configManager.getBlock(finalId), finalLoc, cabinetHeight);
+                    return;
+                }
+                
+                // Пользовательские размеры
+                float width = (float)blockSec.getDouble("width", 1.0);
+                float height = (float)blockSec.getDouble("height", 1.0);
+                float depth = (float)blockSec.getDouble("depth", 1.0);
+                int facing = blockSec.getInt("facing", 0);
+                
+                furnitureManager.createFurniture(configManager.getBlock(finalId), finalLoc, 
+                    new Vector3f(width, height, depth), facing);
+                return;
+            }
+            
+            // Стандартная обработка (1x1x1 блок)
             Location noteBlockLoc = finalLoc.clone().add(0.5, 0, 0.5);
             noteBlockLoc.getBlock().setType(Material.NOTE_BLOCK);
 
@@ -184,5 +229,37 @@ public class BlockListener implements Listener {
             plugin.getLogger().info("[MilRPItems] Opening GUI for block: " + blockId);
         }
         plugin.openMenu(p, display, blockId);
+    }
+
+    /**
+     * Обработка ПКМ по Interaction-сущности мебели (Paper API 26.4).
+     */
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onInteractionRightClick(org.bukkit.event.player.PlayerInteractEntityEvent e) {
+        // Проверяем, что клик был рукой
+        if (e.getHand() != EquipmentSlot.HAND) return;
+
+        Player p = e.getPlayer();
+        Entity entity = e.getRightClicked();
+
+        // Проверяем, что это Interaction-сущность
+        if (!(entity instanceof Interaction interaction)) return;
+
+        // Проверяем, что это наша мебель
+        if (!plugin.isFurniture(entity)) return;
+
+        e.setCancelled(true);
+
+        // Получаем ID блока
+        String blockId = interaction.getPersistentDataContainer().get(
+                new NamespacedKey(plugin, "block_id"), PersistentDataType.STRING);
+
+        if (blockId == null) return;
+
+        BlockData data = configManager.getBlock(blockId);
+        if (data == null) return;
+
+        // Открываем меню/хранилище
+        plugin.openMenu(p, interaction, blockId);
     }
 }
