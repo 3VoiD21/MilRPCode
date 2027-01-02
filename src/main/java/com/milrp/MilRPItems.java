@@ -440,6 +440,16 @@ public class MilRPItems extends JavaPlugin {
         // Если base - это Interaction-сущность, ищем связанный ItemDisplay
         if (base instanceof Interaction interaction) {
             display = findItemDisplayByInteraction(interaction, blockId);
+            
+            // Сохраняем display_uuid в PDC Interaction, если его нет
+            if (display != null) {
+                var pdc = interaction.getPersistentDataContainer();
+                String existingDisplayUuid = pdc.get(new NamespacedKey(this, "display_uuid"), PersistentDataType.STRING);
+                if (existingDisplayUuid == null) {
+                    pdc.set(new NamespacedKey(this, "display_uuid"), PersistentDataType.STRING, 
+                            String.valueOf(display.getUniqueId()));
+                }
+            }
         } else if (base instanceof ItemDisplay displayBase) {
             display = displayBase;
         } else {
@@ -516,7 +526,25 @@ public class MilRPItems extends JavaPlugin {
     }
 
     public void openStorage(Player p, Entity base, String id, org.bukkit.configuration.ConfigurationSection sec) {
-        ItemDisplay display = displayOf(base, id);
+        ItemDisplay display = null;
+        
+        // Если base - это Interaction-сущность, ищем связанный ItemDisplay
+        if (base instanceof Interaction interaction) {
+            display = findItemDisplayByInteraction(interaction, id);
+            
+            // Сохраняем display_uuid в PDC Interaction, если его нет
+            if (display != null) {
+                var pdc = interaction.getPersistentDataContainer();
+                String existingDisplayUuid = pdc.get(new NamespacedKey(this, "display_uuid"), PersistentDataType.STRING);
+                if (existingDisplayUuid == null) {
+                    pdc.set(new NamespacedKey(this, "display_uuid"), PersistentDataType.STRING, 
+                            String.valueOf(display.getUniqueId()));
+                }
+            }
+        } else {
+            display = displayOf(base, id);
+        }
+        
         if (display == null) {
             // base может уже быть самим ItemDisplay
             if (base instanceof ItemDisplay d && d.isValid()) {
@@ -598,6 +626,24 @@ public class MilRPItems extends JavaPlugin {
         if (base == null || id == null) return null;
         // item_id совпадает с block_id (buildBlockItem пишет item_id)
         NamespacedKey key = new NamespacedKey(this, "block_id");
+        
+        // Если base - это Interaction, ищем ItemDisplay по display_uuid
+        if (base instanceof Interaction interaction) {
+            var pdc = interaction.getPersistentDataContainer();
+            String displayUuid = pdc.get(new NamespacedKey(this, "display_uuid"), PersistentDataType.STRING);
+            if (displayUuid != null) {
+                try {
+                    Entity entity = interaction.getWorld().getEntity(UUID.fromString(displayUuid));
+                    if (entity instanceof ItemDisplay d && d.isValid() && 
+                        id.equals(d.getPersistentDataContainer().get(key, PersistentDataType.STRING))) {
+                        return d;
+                    }
+                } catch (IllegalArgumentException e) {
+                    // Неверный UUID, игнорируем
+                }
+            }
+        }
+        
         if (base instanceof ItemDisplay d && d.isValid()) {
             String baseId = d.getPersistentDataContainer().get(key, PersistentDataType.STRING);
             if (id.equals(baseId)) return d;
@@ -617,21 +663,40 @@ public class MilRPItems extends JavaPlugin {
      */
     public ItemDisplay findItemDisplayByInteraction(Interaction interaction, String blockId) {
         var pdc = interaction.getPersistentDataContainer();
-        String interactionId = pdc.get(new NamespacedKey(this, "interaction_id"), PersistentDataType.STRING);
         
-        if (interactionId != null) {
-            // Пытаемся найти ItemDisplay по сохраненному UUID
-            Entity entity = interaction.getWorld().getEntity(UUID.fromString(interactionId));
-            if (entity instanceof ItemDisplay d && d.isValid() && 
-                blockId.equals(d.getPersistentDataContainer().get(
-                    new NamespacedKey(this, "block_id"), PersistentDataType.STRING))) {
-                return d;
+        // Сначала пытаемся найти по display_uuid (новый способ)
+        String displayUuid = pdc.get(new NamespacedKey(this, "display_uuid"), PersistentDataType.STRING);
+        if (displayUuid != null) {
+            try {
+                Entity entity = interaction.getWorld().getEntity(UUID.fromString(displayUuid));
+                if (entity instanceof ItemDisplay d && d.isValid() && 
+                    blockId.equals(d.getPersistentDataContainer().get(
+                        new NamespacedKey(this, "block_id"), PersistentDataType.STRING))) {
+                    return d;
+                }
+            } catch (IllegalArgumentException e) {
+                // Неверный UUID, игнорируем
             }
         }
         
-        // Поиск ItemDisplay по block_id в радиусе
+        // Фоллбэк: поиски по interaction_id (старый способ для совместимости)
+        String interactionId = pdc.get(new NamespacedKey(this, "interaction_id"), PersistentDataType.STRING);
+        if (interactionId != null) {
+            try {
+                Entity entity = interaction.getWorld().getEntity(UUID.fromString(interactionId));
+                if (entity instanceof ItemDisplay d && d.isValid() && 
+                    blockId.equals(d.getPersistentDataContainer().get(
+                        new NamespacedKey(this, "block_id"), PersistentDataType.STRING))) {
+                    return d;
+                }
+            } catch (IllegalArgumentException e) {
+                // Неверный UUID, игнорируем
+            }
+        }
+        
+        // Поиск ItemDisplay по block_id в радиусе 1.5 (для надежности)
         Location loc = interaction.getLocation();
-        for (Entity en : loc.getWorld().getNearbyEntities(loc, 0.5, 0.5, 0.5)) {
+        for (Entity en : loc.getWorld().getNearbyEntities(loc, 1.5, 1.5, 1.5)) {
             if (en instanceof ItemDisplay d && blockId.equals(d.getPersistentDataContainer().get(
                     new NamespacedKey(this, "block_id"), PersistentDataType.STRING))) {
                 return d;
@@ -653,7 +718,21 @@ public class MilRPItems extends JavaPlugin {
         Location base = display.getLocation();
         NamespacedKey key = new NamespacedKey(this, "block_id");
         
-        // Удаляем Interaction-сущность, если есть
+        // Сначала пытаемся найти Interaction по display_uuid (новый способ)
+        String displayUuid = display.getPersistentDataContainer().get(
+                new NamespacedKey(this, "display_uuid"), PersistentDataType.STRING);
+        if (displayUuid != null) {
+            try {
+                Entity entity = world.getEntity(UUID.fromString(displayUuid));
+                if (entity != null && entity.isValid()) {
+                    entity.remove();
+                }
+            } catch (IllegalArgumentException e) {
+                // Неверный UUID, игнорируем
+            }
+        }
+        
+        // Фоллбэк: поиски по interaction_id (старый способ для совместимости)
         String interactionId = display.getPersistentDataContainer().get(
                 new NamespacedKey(this, "interaction_id"), PersistentDataType.STRING);
         if (interactionId != null) {

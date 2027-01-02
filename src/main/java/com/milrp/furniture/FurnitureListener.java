@@ -18,8 +18,11 @@ import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.NamespacedKey;
 
 /**
- * Слушатель взаимодействий с кастомной мебелью.
+ * Слушатель взаимодействий с кастумной мебелью.
  * Использует PlayerInteractEntityEvent для ПКМ и EntityDamageByEntityEvent для ЛКМ.
+ * 
+ * ВАЖНО: block_id читается напрямую из PDC сущности Interaction - это единственный источник правды.
+ * Мапа furnitureEntities удалена - состояние не хранится в памяти.
  */
 public class FurnitureListener implements Listener {
 
@@ -88,20 +91,21 @@ public class FurnitureListener implements Listener {
     /**
      * Обработка ПКМ по скамейке (сиденью).
      * Игрок садится на скамейку при ПКМ.
-     * Для открытия меню демонтажа используйте админ-команды или специальные действия.
      */
     private void handleSeatInteraction(Player player, Interaction interaction) {
-        // Проверяем, есть ли зарегистрированная сущность для этой Interaction
-        FurnitureEntity entity = furnitureManager.getFurnitureEntity(interaction.getUniqueId());
-
-        if (entity == null) {
-            // Создаем новый объект скамейки
-            FurnitureEntity seat = new SeatEntity(interaction, interaction.getInteractionWidth());
-            furnitureManager.registerFurnitureEntity(seat);
-            seat.onInteract(player);
-        } else {
-            entity.onInteract(player);
+        // Проверяем тип мебели
+        FurnitureType type = furnitureManager.getFurnitureType(interaction);
+        
+        if (type != FurnitureType.SEAT) {
+            // Если это не сиденье, открываем меню демонтажа
+            handleStandardInteraction(player, interaction);
+            return;
         }
+        
+        // Для сидений создаем новую сущность каждый раз из PDC
+        // (это безопасно, так как состояние не хранится в памяти)
+        FurnitureEntity seat = new SeatEntity(interaction, interaction.getInteractionWidth());
+        seat.onInteract(player);
     }
 
     /**
@@ -109,6 +113,7 @@ public class FurnitureListener implements Listener {
      * Открывает меню демонтажа.
      */
     private void handleTableInteraction(Player player, Interaction interaction) {
+        // Читаем block_id напрямую из PDC сущности Interaction - это единственный источник правды
         String blockId = interaction.getPersistentDataContainer().get(
                 new NamespacedKey(plugin, "block_id"), PersistentDataType.STRING);
 
@@ -133,6 +138,7 @@ public class FurnitureListener implements Listener {
      * Открывает меню демонтажа.
      */
     private void handleCabinetInteraction(Player player, Interaction interaction) {
+        // Читаем block_id напрямую из PDC сущности Interaction - это единственный источник правды
         String blockId = interaction.getPersistentDataContainer().get(
                 new NamespacedKey(plugin, "block_id"), PersistentDataType.STRING);
 
@@ -157,6 +163,7 @@ public class FurnitureListener implements Listener {
      * Открывает меню демонтажа.
      */
     private void handleStandardInteraction(Player player, Interaction interaction) {
+        // Читаем block_id напрямую из PDC сущности Interaction - это единственный источник правды
         String blockId = interaction.getPersistentDataContainer().get(
                 new NamespacedKey(plugin, "block_id"), PersistentDataType.STRING);
 

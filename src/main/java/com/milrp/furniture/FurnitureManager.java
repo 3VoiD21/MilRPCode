@@ -13,18 +13,18 @@ import org.joml.AxisAngle4f;
 import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.NamespacedKey;
 
-import java.util.HashMap;
-import java.util.Map;
 import java.util.UUID;
 
 /**
  * Менеджер мебели нестандартного размера.
  * Использует Interaction-сущности (Paper API 26.4) для кастомных хитбоксов.
+ * 
+ * ВАЖНО: Всё состояние мебели хранится в PDC сущности Interaction - это единственный источник правды.
+ * Мапа furnitureEntities удалена - состояние не хранится в памяти.
  */
 public class FurnitureManager {
 
     private final MilRPItems plugin;
-    private final Map<UUID, FurnitureEntity> furnitureEntities = new HashMap<>();
 
     public FurnitureManager(MilRPItems plugin) {
         this.plugin = plugin;
@@ -100,8 +100,9 @@ public class FurnitureManager {
         });
 
         // Создаем Interaction-сущность для кастомного хитбокса
-        // Позиция: базовая точка + смещение по Y (половина высоты)
-        Location interactionLoc = location.clone().add(0.5 + offsetX, offsetY + height / 2, 0.5 + offsetZ);
+        // Позиция: базовая точка + смещение по Y (высота - для того чтобы хитбокс совпадал с моделью)
+        // Interaction и ItemDisplay теперь в одной точке: центр мебели
+        Location interactionLoc = location.clone().add(0.5 + offsetX, offsetY + height, 0.5 + offsetZ);
         interactionLoc.setYaw(facing * 90f);
         
         Interaction interaction = location.getWorld().spawn(interactionLoc, Interaction.class, i -> {
@@ -124,13 +125,12 @@ public class FurnitureManager {
                     new NamespacedKey(plugin, "furniture_height"), 
                     PersistentDataType.FLOAT, 
                     height);
+            // Добавляем UUID ItemDisplay для поиска после перезапуска
+            i.getPersistentDataContainer().set(
+                    new NamespacedKey(plugin, "display_uuid"), 
+                    PersistentDataType.STRING, 
+                    String.valueOf(display.getUniqueId()));
         });
-
-        // Связываем ItemDisplay с Interaction
-        display.getPersistentDataContainer().set(
-                new NamespacedKey(plugin, "interaction_id"), 
-                PersistentDataType.STRING, 
-                String.valueOf(interaction.getUniqueId()));
 
         return display;
     }
@@ -184,6 +184,14 @@ public class FurnitureManager {
                             new NamespacedKey(plugin, "furniture_type"), 
                             PersistentDataType.STRING, 
                             FurnitureType.SEAT.name());
+                    // Обновляем display_uuid в случае, если он не был установлен
+                    if (interaction.getPersistentDataContainer().get(
+                            new NamespacedKey(plugin, "display_uuid"), PersistentDataType.STRING) == null) {
+                        interaction.getPersistentDataContainer().set(
+                                new NamespacedKey(plugin, "display_uuid"), 
+                                PersistentDataType.STRING, 
+                                String.valueOf(display.getUniqueId()));
+                    }
                 }
             }
         }
@@ -233,6 +241,14 @@ public class FurnitureManager {
                             new NamespacedKey(plugin, "furniture_type"), 
                             PersistentDataType.STRING, 
                             FurnitureType.TABLE.name());
+                    // Обновляем display_uuid в случае, если он не был установлен
+                    if (interaction.getPersistentDataContainer().get(
+                            new NamespacedKey(plugin, "display_uuid"), PersistentDataType.STRING) == null) {
+                        interaction.getPersistentDataContainer().set(
+                                new NamespacedKey(plugin, "display_uuid"), 
+                                PersistentDataType.STRING, 
+                                String.valueOf(display.getUniqueId()));
+                    }
                 }
             }
         }
@@ -283,6 +299,14 @@ public class FurnitureManager {
                             new NamespacedKey(plugin, "furniture_type"), 
                             PersistentDataType.STRING, 
                             FurnitureType.CABINET.name());
+                    // Обновляем display_uuid в случае, если он не был установлен
+                    if (interaction.getPersistentDataContainer().get(
+                            new NamespacedKey(plugin, "display_uuid"), PersistentDataType.STRING) == null) {
+                        interaction.getPersistentDataContainer().set(
+                                new NamespacedKey(plugin, "display_uuid"), 
+                                PersistentDataType.STRING, 
+                                String.valueOf(display.getUniqueId()));
+                    }
                 }
             }
         }
@@ -335,34 +359,13 @@ public class FurnitureManager {
     }
 
     /**
-     * Проверяет, является ли сущность кастомной мебелью.
+     * Проверяет, является ли сущность кастумной мебелью.
      */
     public boolean isFurniture(org.bukkit.entity.Entity entity) {
         if (entity == null) return false;
         var pdc = entity.getPersistentDataContainer();
         return pdc.has(new NamespacedKey(plugin, "furniture_type")) || 
                pdc.has(new NamespacedKey(plugin, "block_id"));
-    }
-
-    /**
-     * Регистрирует кастомную сущность мебели.
-     */
-    public void registerFurnitureEntity(FurnitureEntity entity) {
-        furnitureEntities.put(entity.getUniqueId(), entity);
-    }
-
-    /**
-     * Удаляет зарегистрированную сущность мебели.
-     */
-    public void unregisterFurnitureEntity(UUID uuid) {
-        furnitureEntities.remove(uuid);
-    }
-
-    /**
-     * Получает зарегистрированную сущность по UUID.
-     */
-    public FurnitureEntity getFurnitureEntity(UUID uuid) {
-        return furnitureEntities.get(uuid);
     }
 
     /**

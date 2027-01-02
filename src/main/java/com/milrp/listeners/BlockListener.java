@@ -246,36 +246,4 @@ public class BlockListener implements Listener {
         }
         plugin.openMenu(p, display, blockId);
     }
-
-    /**
-     * Обработка ПКМ по Interaction-сущности мебели (Paper API 26.4).
-     */
-    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
-    public void onInteractionRightClick(org.bukkit.event.player.PlayerInteractEntityEvent e) {
-        // Проверяем, что клик был рукой
-        if (e.getHand() != EquipmentSlot.HAND) return;
-
-        Player p = e.getPlayer();
-        Entity entity = e.getRightClicked();
-
-        // Проверяем, что это Interaction-сущность
-        if (!(entity instanceof Interaction interaction)) return;
-
-        // Проверяем, что это наша мебель
-        if (!plugin.isFurniture(entity)) return;
-
-        e.setCancelled(true);
-
-        // Получаем ID блока
-        String blockId = interaction.getPersistentDataContainer().get(
-                new NamespacedKey(plugin, "block_id"), PersistentDataType.STRING);
-
-        if (blockId == null) return;
-
-        BlockData data = configManager.getBlock(blockId);
-        if (data == null) return;
-
-        // Открываем меню/хранилище
-        plugin.openMenu(p, interaction, blockId);
-    }
 }
